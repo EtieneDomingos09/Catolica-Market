@@ -1,0 +1,11 @@
+DATA;HORA;USERNAME;GRUPO;ACAO;RESULTADO
+2026-05-26;21:30:04;logistica;desconhecido;LOGIN;FALHOU-utilizador-inexistente
+2026-05-26;21:30:49;logistica;desconhecido;LOGIN;FALHOU-utilizador-inexistente
+2026-05-26;21:57:45;gerente;desconhecido;LOGIN;FALHOU-utilizador-inexistente
+2026-05-26;22:07:55;gerente;gerentes;LOGIN;OK
+2026-05-26;22:08:14;gerente;gerentes;LOGOUT;OK
+2026-05-26;22:11:42;gerente;gerentes;LOGIN;OK
+2026-05-26;22:13:53;gerente;gerentes;LOGOUT;OK
+2026-05-26;22:14:55;etiene;admin_market;LOGIN;OK
+2026-05-26;22:15:33;etiene;admin_market;LOGOUT;OK
+2026-05-26;22:26:19;gerente;gerentes;LOGIN;OK

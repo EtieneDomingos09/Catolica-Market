@@ -1,0 +1,8 @@
+2026-05-26 22:07:55 | USER:gerente | ACAO:LOGIN | INFO:Utilizador 'gerente' entrou
+2026-05-26 22:08:14 | USER:gerente | ACAO:LOGOUT | INFO:Utilizador 'gerente' saiu
+2026-05-26 22:11:42 | USER:gerente | ACAO:LOGIN | INFO:Utilizador 'gerente' entrou
+2026-05-26 22:13:19 | USER:gerente | ACAO:CRIAR_USER | INFO:Utilizador 'etiene' criado no grupo 'admin_market' por 'gerente'
+2026-05-26 22:13:53 | USER:gerente | ACAO:LOGOUT | INFO:Utilizador 'gerente' saiu
+2026-05-26 22:14:55 | USER:etiene | ACAO:LOGIN | INFO:Utilizador 'etiene' entrou
+2026-05-26 22:15:33 | USER:etiene | ACAO:LOGOUT | INFO:Utilizador 'etiene' saiu
+2026-05-26 22:26:19 | USER:gerente | ACAO:LOGIN | INFO:Utilizador 'gerente' entrou
