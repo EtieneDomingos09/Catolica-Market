@@ -8,10 +8,8 @@
 # ============================================================
 
 # ── Diretórios base ─────────────────────────────────────────
-BASE="/opt/catolica_market"
 PRODUTOS_FILE="$BASE/data/produtos.csv"
 STOCK_FILE="$BASE/data/stock.csv"
-LOG_SISTEMA="$BASE/logs/sistema.log"
 
 # ── Categorias de produtos ─────────────────────────────────
 CATEGORIAS_PRODUTOS=("Alimentação" "Vestuário" "Bebidas" "Limpeza" "Hortifruti")
@@ -129,7 +127,7 @@ cadastrar_produto() {
 
     echo "$codigo;$nome_produto;$categoria;$preco;$desconto_cartao" >> "$PRODUTOS_FILE"
     echo "$codigo;$quantidade;$localizacao" >> "$STOCK_FILE"
-    echo "$(date '+%Y-%m-%d %H:%M:%S') | USUÁRIO:$UTILIZADOR_ATUAL | ACÇÃO:CRIAR_PRODUTO | CÓDIGO:$codigo | NOME:$nome_produto | CATEGORIA:$categoria | PREÇO:$preco | DESCR.:$desconto_cartao | QTD.:$quantidade | LOC:$localizacao" >> "$LOG_SISTEMA"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | USUÁRIO:$UTILIZADOR_ATUAL | ACÇÃO:CRIAR_PRODUTO | CÓDIGO:$codigo | NOME:$nome_produto | CATEGORIA:$categoria | PREÇO:$preco | DESCR.:$desconto_cartao | QTD.:$quantidade | LOC:$localizacao" >> "$LOG"
     
     separador
     echo -e "  ${VERDE}✓ Produto cadastrado com sucesso!${RESET}"
@@ -233,7 +231,7 @@ remover_produto() {
     mv "$temp_file" "$STOCK_FILE"
 
     # Log de ação
-    echo "$(date '+%Y-%m-%d %H:%M:%S') | USUÁRIO:${UTILIZADOR_ATUAL:-sistema} | ACAO:REMOVER_PRODUTO | CODIGO:$codigo | NOME:$nome" >> "$LOG_SISTEMA"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | USUÁRIO:${UTILIZADOR_ATUAL:-sistema} | ACAO:REMOVER_PRODUTO | CODIGO:$codigo | NOME:$nome" >> "$LOG"
 
     echo -e "\n  ${VERDE}✓ Produto '${nome}' removido com sucesso!${RESET}"
     sleep 2
@@ -331,7 +329,7 @@ atualizar_stock() {
     mv "$temp_file" "$STOCK_FILE"
 
     # Log
-    echo "$(date '+%Y-%m-%d %H:%M:%S') | USUÁRIO:${UTILIZADOR_ATUAL:-sistema} | ACÇÃO:ATUALIZAR_STOCK | CÓDIGO:$codigo | NOME:$nome | ANTIGO:$stock_atual | NOVO:$nova_quantidade" >> "$LOG_SISTEMA"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | USUÁRIO:${UTILIZADOR_ATUAL:-sistema} | ACÇÃO:ATUALIZAR_STOCK | CÓDIGO:$codigo | NOME:$nome | ANTIGO:$stock_atual | NOVO:$nova_quantidade" >> "$LOG"
 
     echo -e "\n  ${VERDE}✓ Stock atualizado com sucesso!${RESET}"
     echo -e "  ${CIANO}${nome}${RESET}: ${stock_atual} → ${nova_quantidade} unidades"
@@ -366,16 +364,3 @@ menu_gestao_produtos() {
         esac
     done
 }
-
-# ============================================================
-# INICIALIZAÇÃO DO MÓDULO
-# ============================================================
-inicializar_modulo_produtos() {
-    garantir_diretorios_produtos
-}
-
-# Executar inicialização se o script for chamado diretamente
-if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    inicializar_modulo_produtos
-    echo "Módulo de produtos inicializado com sucesso!"
-fi
