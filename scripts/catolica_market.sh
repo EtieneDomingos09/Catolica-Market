@@ -97,7 +97,7 @@ cabecalho() {
 }
 
 separador() {
-    echo -e "${CIANO}  ──────────────────────────────────────────${RESET}"
+    echo -e "${CIANO}  ────────────────────────────────────────────${RESET}"
 }
 
 # Chamada quando um módulo ainda não foi implementado
