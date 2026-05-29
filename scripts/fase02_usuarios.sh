@@ -9,6 +9,24 @@
 # de pastas e escrita em /opt).
 # ============================================================
 
+# ── Importar módulo de produtos ─────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MODULO_PRODUTOS="$SCRIPT_DIR/fase03_catalogar_produtos.sh"
+
+if [ -f "$MODULO_PRODUTOS" ]; then
+    source "$MODULO_PRODUTOS"
+    inicializar_modulo_produtos
+else
+    echo -e "${VERMELHO}[AVISO] Módulo de produtos não encontrado em: $MODULO_PRODUTOS${RESET}"
+    echo -e "${AMARELO}As funções de gestão de produtos não estarão disponíveis.${RESET}"
+    # Definir função substituta para evitar erros
+    menu_gestao_produtos() {
+        echo -e "  ${VERMELHO}Módulo de produtos não disponível.${RESET}"
+        echo -e "  Certifique-se que o arquivo fase03_catalogo_produtos.sh está no mesmo diretório."
+        sleep 2
+    }
+fi
+
 # ── Diretórios base ─────────────────────────────────────────
 BASE="/opt/catolica_market"
 DADOS_USERS="$BASE/usuarios"
@@ -36,6 +54,9 @@ TEMPO_BLOQUEIO=60
 # ── Sessão activa ────────────────────────────────────────────
 UTILIZADOR_ATUAL=""
 GRUPO_ATUAL=""
+
+# __ Variáveis de produtos ____________________________________
+CATEGORIAS_PRODUTOS=("Alimentação" "Vestuário" "Bebidas" "Limpeza" "Hortifrutiadmin")
 
 # ============================================================
 # SETUP INICIAL
@@ -166,7 +187,7 @@ cabecalho() {
     clear
     echo -e "${AZUL}${NEGRITO}"
     echo "  ╔══════════════════════════════════════════╗"
-    echo "  ║         CATÓLICA MARKET — SO I           ║"
+    echo "  ║         CATÓLICA MARKET — G'SUDO         ║"
     echo "  ╚══════════════════════════════════════════╝"
     echo -e "${RESET}"
 }
@@ -190,7 +211,7 @@ tela_login() {
 
     while true; do
         cabecalho
-        echo -e "  ${NEGRITO}LOGIN DO SISTEMA${RESET}"
+        echo -e "  ${NEGRITO}AUTENTICAÇÃO DO SISTEMA${RESET}"
         separador
 
         # Verificar bloqueio por tempo
@@ -214,7 +235,7 @@ tela_login() {
         read -rp "  Utilizador: " username
         [ -z "$username" ] && { echo -e "  ${VERMELHO}Campo obrigatório.${RESET}"; sleep 1; continue; }
 
-        ler_password "  Password:   "
+        ler_password "  Palavra-Passe:   "
         local password="$SENHA_LIDA"
         echo ""
 
@@ -305,7 +326,8 @@ menu_gerente() {
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1|2|3|4|5) em_desenvolvimento ;;
+            1) menu_gestao_produtos;;
+            2|3|4|5) em_desenvolvimento ;;
             6) menu_gestao_utilizadores ;;
             0) fazer_logout; return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
@@ -415,6 +437,7 @@ menu_atendente() {
     done
 }
 
+# ------------------------------------------------------------
 # ============================================================
 # GESTÃO DE UTILIZADORES
 # ============================================================
