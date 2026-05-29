@@ -304,7 +304,7 @@ menu_logistica() {
         cabecalho
         echo -e "  ${NEGRITO}MENU LOGÍSTICA${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
-        echo "  1) Catálogo de produtos"
+        echo "  1) Gestão de produtos"
         echo "  2) Controlo de stock"
         echo "  3) Cartão de cliente"
         echo "  4) Sistema de ficheiros"
@@ -314,11 +314,7 @@ menu_logistica() {
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1) if declare -f menu_produtos &>/dev/null; then
-                   menu_produtos
-               else
-                   modulo_indisponivel "Fase 03 — Produtos" "Amarildo"
-               fi ;;
+            1) menu_gestao_produtos;;  # Fase 03 ✅
             2) if declare -f menu_stock &>/dev/null; then
                    menu_stock
                else
@@ -366,11 +362,7 @@ menu_atendente() {
                    else
                        modulo_indisponivel "Fase 05 — Caixas" "Joyce"
                    fi ;;
-            4) if declare -f menu_produtos &>/dev/null; then
-                   menu_produtos
-               else
-                   modulo_indisponivel "Fase 03 — Produtos" "Amarildo"
-               fi ;;
+            4) consultar_produto;; "Fase 03" "Amarildo"
             5) if declare -f menu_cartao &>/dev/null; then
                    menu_cartao
                else
