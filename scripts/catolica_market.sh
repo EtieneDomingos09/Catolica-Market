@@ -357,19 +357,23 @@ menu_atendente() {
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1|2|3) if declare -f menu_caixas &>/dev/null; then
-                       menu_caixas
-                   else
-                       modulo_indisponivel "Fase 05 — Caixas" "Joyce"
-                   fi ;;
-            4) consultar_produto;; "Fase 03" "Amarildo"
-            5) if declare -f menu_cartao &>/dev/null; then
-                   menu_cartao
-               else
-                   modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
-               fi ;;
+            1|2|3)
+                if declare -f menu_caixas &>/dev/null; then
+                    menu_caixas
+                else
+                    modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+                fi ;;
+            4) consultar_produto ;;
+            5)
+                if declare -f menu_cartao &>/dev/null; then
+                    menu_cartao
+                else
+                    modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
+                fi ;;
             0) fazer_logout ;;
-            *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
+            *)
+               echo -e "  ${VERMELHO}Opção inválida.${RESET}"
+               sleep 1 ;;
         esac
     done
 }
