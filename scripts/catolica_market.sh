@@ -97,7 +97,7 @@ cabecalho() {
 }
 
 separador() {
-    echo -e "${CIANO}  ────────────────────────────────────────────${RESET}"
+    echo -e "${CIANO}  ──────────────────────────────────────────${RESET}"
 }
 
 # Chamada quando um módulo ainda não foi implementado
@@ -209,6 +209,7 @@ fazer_logout() {
 # ============================================================
 
 # ── ADMIN ────────────────────────────────────────────────────
+# Responsabilidades: utilizadores, logs, backup, limpeza, rede, auditoria
 menu_admin() {
     while true; do
         cabecalho
@@ -225,7 +226,7 @@ menu_admin() {
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1) menu_gestao_utilizadores ;;   # Fase 02 ✅
+            1) menu_gestao_utilizadores ;;
             2) _ver_logs ;;
             3) if declare -f menu_backup &>/dev/null; then
                    menu_backup
@@ -254,40 +255,40 @@ menu_admin() {
 }
 
 # ── GERENTE ──────────────────────────────────────────────────
+# Responsabilidades: relatório de vendas, logística (emergência),
+#                    auditoria interna
+# NOTA: gestão de utilizadores removida — exclusividade do Admin
+#       para evitar criação de contas falsas
 menu_gerente() {
     while true; do
         cabecalho
         echo -e "  ${NEGRITO}MENU GERENTE${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
-        echo "  1) Gestão de utilizadores"
-        echo "  2) Gestão de produtos"
-        echo "  3) Relatório de vendas"
-        echo "  4) Alertas de stock"
-        echo "  5) Cartão de cliente"
-        echo "  6) Auditoria interna"
+        echo "  1) Relatório de vendas do dia"
+        echo "  2) Histórico de caixa"
+        echo "  3) Logística (emergência)"
+        echo "  4) Auditoria interna"
         separador
         echo "  0) Logout"
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1) menu_gestao_utilizadores ;;   # Fase 02 ✅
-            2) menu_gestao_produtos;;  # Fase 03 ✅
-            3) if declare -f menu_caixas &>/dev/null; then
-                   menu_caixas
-                else
+            1) if declare -f _relatorio_dia &>/dev/null; then
+                   _relatorio_dia
+               else
                    modulo_indisponivel "Fase 05 — Caixas" "Joyce"
                fi ;;
-            4) if declare -f menu_stock &>/dev/null; then
+            2) if declare -f _historico_caixa &>/dev/null; then
+                   _historico_caixa
+               else
+                   modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+               fi ;;
+            3) if declare -f menu_stock &>/dev/null; then
                    menu_stock
                else
                    modulo_indisponivel "Fase 04 — Stock" "Amarildo + Joyce"
                fi ;;
-            5) if declare -f menu_cartao &>/dev/null; then
-                   menu_cartao
-               else
-                   modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
-               fi ;;
-            6) if declare -f menu_auditoria &>/dev/null; then
+            4) if declare -f menu_auditoria &>/dev/null; then
                    menu_auditoria
                else
                    modulo_indisponivel "Fase 11 — Auditoria" "Etiene + Indira"
@@ -299,41 +300,35 @@ menu_gerente() {
 }
 
 # ── LOGÍSTICA ────────────────────────────────────────────────
+# Responsabilidades: catálogo de produtos, controlo de stock
+#                    completo, alertas de rotura
 menu_logistica() {
     while true; do
         cabecalho
         echo -e "  ${NEGRITO}MENU LOGÍSTICA${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
-        echo "  1) Gestão de produtos"
+        echo "  1) Catálogo de produtos"
         echo "  2) Controlo de stock"
-        echo "  3) Cartão de cliente"
-        echo "  4) Sistema de ficheiros"
-        echo "  5) Sincronização entre filiais"
+        echo "  3) Alertas de stock mínimo"
         separador
         echo "  0) Logout"
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1) menu_gestao_produtos;;  # Fase 03 ✅
+            1) if declare -f menu_produtos &>/dev/null; then
+                   menu_produtos
+               else
+                   modulo_indisponivel "Fase 03 — Produtos" "Amarildo"
+               fi ;;
             2) if declare -f menu_stock &>/dev/null; then
                    menu_stock
                else
                    modulo_indisponivel "Fase 04 — Stock" "Amarildo + Joyce"
                fi ;;
-            3) if declare -f menu_cartao &>/dev/null; then
-                   menu_cartao
+            3) if declare -f _alertas_stock &>/dev/null; then
+                   _alertas_stock
                else
-                   modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
-               fi ;;
-            4) if declare -f menu_ficheiros &>/dev/null; then
-                   menu_ficheiros
-               else
-                   modulo_indisponivel "Fase 09 — Sistema de Ficheiros" "Amarildo"
-               fi ;;
-            5) if declare -f menu_rede &>/dev/null; then
-                   menu_rede
-               else
-                   modulo_indisponivel "Fase 10 — Rede" "Manuel"
+                   modulo_indisponivel "Fase 04 — Stock" "Amarildo + Joyce"
                fi ;;
             0) fazer_logout ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
@@ -342,38 +337,62 @@ menu_logistica() {
 }
 
 # ── ATENDENTE ────────────────────────────────────────────────
+# Responsabilidades: abrir/fechar caixa, registar vendas,
+#                    consultar histórico da sua caixa
 menu_atendente() {
     while true; do
         cabecalho
         echo -e "  ${NEGRITO}MENU ATENDENTE${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
+
+        # Mostrar estado da caixa directamente no menu
+        if declare -f _id_caixa_aberta &>/dev/null; then
+            local id_aberta
+            id_aberta=$(_id_caixa_aberta)
+            if [ -n "$id_aberta" ]; then
+                echo -e "  Caixa activa: ${VERDE}${id_aberta}${RESET}"
+            else
+                echo -e "  Caixa activa: ${VERMELHO}Nenhuma${RESET}"
+            fi
+        fi
+
         separador
-        echo "  1) Registar venda"
-        echo "  2) Abrir caixa"
-        echo "  3) Fechar caixa"
-        echo "  4) Consultar produto"
-        echo "  5) Cartão de cliente"
+        echo "  1) Abrir caixa"
+        echo "  2) Fechar caixa"
+        echo "  3) Registar venda"
+        echo "  4) Histórico da minha caixa"
+        echo "  5) Relatório do dia"
         separador
         echo "  0) Logout"
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1|2|3)
-                if declare -f menu_caixas &>/dev/null; then
-                    menu_caixas
-                else
-                    modulo_indisponivel "Fase 05 — Caixas" "Joyce"
-                fi ;;
-            4) consultar_produto ;;
-            5)
-                if declare -f menu_cartao &>/dev/null; then
-                    menu_cartao
-                else
-                    modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
-                fi ;;
+            1) if declare -f _abrir_caixa &>/dev/null; then
+                   _abrir_caixa
+               else
+                   modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+               fi ;;
+            2) if declare -f _fechar_caixa &>/dev/null; then
+                   _fechar_caixa
+               else
+                   modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+               fi ;;
+            3) if declare -f _registar_venda &>/dev/null; then
+                   _registar_venda
+               else
+                   modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+               fi ;;
+            4) if declare -f _historico_caixa &>/dev/null; then
+                   _historico_caixa
+               else
+                   modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+               fi ;;
+            5) if declare -f _relatorio_dia &>/dev/null; then
+                   _relatorio_dia
+               else
+                   modulo_indisponivel "Fase 05 — Caixas" "Joyce"
+               fi ;;
             0) fazer_logout ;;
-            *)
-               echo -e "  ${VERMELHO}Opção inválida.${RESET}"
-               sleep 1 ;;
+            *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
     done
 }
