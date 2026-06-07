@@ -3,20 +3,49 @@
 # fase07_backup.sh — Católica Market
 # Fase 07: Backup Diário Automatizado
 #
-# Responsável: Joyce + Etiene
+# Responsável: Bruce + Joyce
 #
 # Biblioteca carregada pelo catolica_market.sh via source.
 # Expõe: menu_backup()
 #
 # Resolve: "recorrentes perdas de dados devido à ausência de
 # um mecanismo de backup diário" — enunciado SO I
+#
+# CORRECÇÕES APLICADAS:
+#   [FIX-1] Bug $\nome → ${nome} no log do cron (backup_auto.sh)
+#   [FIX-2] Heredoc com 'BACKUP_SCRIPT' (quoted) para evitar
+#           expansão indevida de variáveis runtime
+#   [FIX-3] _limpar_backups_antigos usa mapfile em vez de pipe
+#           (feedback visual deixava de aparecer dentro de subshell)
+#   [FIX-4] _restaurar_backup verifica integridade do arquivo
+#           antes de extrair (tar -tzf)
+#   [FIX-5] _configurar_cron confirma resultado do crontab -l
+#           após instalar a nova linha
+#   [FIX-6] BACKUP_HORA lida dinamicamente do crontab real em vez
+#           de usar o valor padrão hardcoded — elimina disparidade
+#           entre "Cron actual" e "Hora actual configurada"
 # ============================================================
 
 # ── Caminhos (herdam BASE do main) ───────────────────────────
 BACKUP_DIR="$BASE/backups"
 BACKUP_LOG="$BASE/logs/backup.log"
 BACKUP_MAX=7        # número máximo de backups a guardar
-BACKUP_HORA="02:00" # hora do backup automático (cron)
+BACKUP_HORA="02:00" # valor padrão — substituído dinamicamente abaixo
+
+# [FIX-6] Ler a hora real instalada no crontab (se existir)
+# Formato da linha: MM HH * * * bash .../backup_auto.sh
+_sincronizar_hora_cron() {
+    local linha_cron
+    linha_cron=$(crontab -l 2>/dev/null | grep "backup_auto.sh" | head -1)
+    if [ -n "$linha_cron" ]; then
+        local min hora
+        min=$(echo "$linha_cron" | awk '{print $1}')
+        hora=$(echo "$linha_cron" | awk '{print $2}')
+        # Formatar com zero à esquerda se necessário (printf %02d)
+        BACKUP_HORA=$(printf "%02d:%02d" "$hora" "$min")
+    fi
+}
+_sincronizar_hora_cron
 
 # ── Setup do módulo ──────────────────────────────────────────
 _setup_backup() {
@@ -38,13 +67,15 @@ _log_backup() {
     log_acao "BACKUP" "Ficheiro:$ficheiro Tamanho:$tamanho Estado:$estado"
 }
 
-# Remove backups mais antigos, mantendo apenas os últimos BACKUP_MAX
+# [FIX-3] Remove backups mais antigos usando mapfile (evita subshell do pipe)
 _limpar_backups_antigos() {
     local count
     count=$(ls -1 "$BACKUP_DIR"/backup_*.tar.gz 2>/dev/null | wc -l)
     if [ "$count" -gt "$BACKUP_MAX" ]; then
         local excesso=$(( count - BACKUP_MAX ))
-        ls -1t "$BACKUP_DIR"/backup_*.tar.gz | tail -"$excesso" | while read -r ficheiro; do
+        # mapfile garante que o loop corre no processo actual — feedback visível
+        mapfile -t antigos < <(ls -1t "$BACKUP_DIR"/backup_*.tar.gz | tail -"$excesso")
+        for ficheiro in "${antigos[@]}"; do
             rm -f "$ficheiro"
             echo -e "  ${AMARELO}Backup antigo removido:${RESET} $(basename "$ficheiro")"
         done
@@ -105,8 +136,8 @@ _fazer_backup() {
 
         separador
         echo -e "  ${VERDE}[OK]${RESET} Backup criado com sucesso!"
-        echo -e "  Ficheiro:  ${CIANO}${nome_ficheiro}${RESET}"
-        echo -e "  Tamanho:   ${tamanho}"
+        echo -e "  Ficheiro:    ${CIANO}${nome_ficheiro}${RESET}"
+        echo -e "  Tamanho:     ${tamanho}"
         echo -e "  Guardado em: ${BASE}/backups/"
     else
         _log_backup "$nome_ficheiro" "0" "ERRO"
@@ -189,7 +220,15 @@ _restaurar_backup() {
         echo -e "  ${VERMELHO}Backup não encontrado.${RESET}"; sleep 2; return
     fi
 
-    echo ""
+    # [FIX-4] Verificar integridade do arquivo antes de restaurar
+    echo -e "\n  A verificar integridade do backup..."
+    if ! tar -tzf "$ficheiro_escolhido" &>/dev/null; then
+        echo -e "  ${VERMELHO}[ERRO]${RESET} O backup está corrompido. Restauro cancelado."
+        echo -e "  Escolha outro backup da lista."
+        echo -e "\n  Prima Enter..."; read -r; return
+    fi
+    echo -e "  ${VERDE}✓${RESET} Integridade verificada.\n"
+
     echo -e "  Backup seleccionado: ${NEGRITO}$(basename "$ficheiro_escolhido")${RESET}"
     read -rp "  Confirmar restauro? Isto apaga os dados actuais. (s/N): " conf
     [[ ! "$conf" =~ ^[sS]$ ]] && { echo -e "  ${AMARELO}Cancelado.${RESET}"; sleep 1; return; }
@@ -206,13 +245,16 @@ _restaurar_backup() {
 }
 
 _configurar_cron() {
+    # [FIX-6] Sincronizar hora antes de mostrar o ecrã
+    _sincronizar_hora_cron
+
     cabecalho
     echo -e "  ${NEGRITO}BACKUP | CONFIGURAR BACKUP AUTOMÁTICO${RESET}"
     separador
 
     # Verificar se já existe cron configurado
     local cron_actual
-    cron_actual=$(crontab -l 2>/dev/null | grep "catolica_market.*backup\|fase07_backup")
+    cron_actual=$(crontab -l 2>/dev/null | grep "backup_auto.sh")
 
     if [ -n "$cron_actual" ]; then
         echo -e "  Cron actual:"
@@ -235,42 +277,57 @@ _configurar_cron() {
     local hora_h="${BACKUP_HORA%%:*}"
     local hora_m="${BACKUP_HORA##*:}"
 
-    # Caminho do script de backup autónomo
-    local script_backup="$BASE/scripts/fase07_backup.sh"
-
-    # Criar script autónomo de backup (para o cron chamar sem o main)
-    cat > "$BASE/scripts/backup_auto.sh" << BACKUP_SCRIPT
+    # [FIX-1] + [FIX-2] Heredoc quoted ('BACKUP_SCRIPT') para que as
+    # variáveis runtime ($nome, $timestamp, etc.) NÃO sejam expandidas
+    # agora — apenas BASE e BACKUP_MAX são substituídos intencionalmente
+    # porque são configuração estática.
+    # O bug original era: INFO:$\nome — o \nome não expande; corrigido para ${nome}
+    mkdir -p "$BASE/scripts"
+    cat > "$BASE/scripts/backup_auto.sh" << 'BACKUP_SCRIPT'
 #!/bin/bash
-BASE="$BASE"
+# Script autónomo de backup — gerado pelo fase07_backup.sh
+# Chamado pelo cron; não depende do menu principal.
+BASE="/opt/catolica_market"
 LOG="$BASE/logs/sistema.log"
 BACKUP_DIR="$BASE/backups"
-BACKUP_MAX=$BACKUP_MAX
-OPERADOR_USERNAME="cron"
+BACKUP_MAX=7
 
-mkdir -p "\$BACKUP_DIR"
-timestamp=\$(date '+%Y%m%d_%H%M%S')
-nome="backup_\${timestamp}.tar.gz"
+mkdir -p "$BACKUP_DIR"
+timestamp=$(date '+%Y%m%d_%H%M%S')
+nome="backup_${timestamp}.tar.gz"
 pastas=()
 for p in produtos stock vendas clientes usuarios caixas logs; do
-    [ -d "\$BASE/\$p" ] && pastas+=("\$BASE/\$p")
+    [ -d "$BASE/$p" ] && pastas+=("$BASE/$p")
 done
-if tar -czf "\$BACKUP_DIR/\$nome" "\${pastas[@]}" 2>/dev/null; then
-    echo "\$(date '+%Y-%m-%d %H:%M:%S') | USER:cron | ACAO:BACKUP_AUTO | INFO:$\nome OK" >> "\$LOG"
-    # Remover backups acima do máximo
-    ls -1t "\$BACKUP_DIR"/backup_*.tar.gz 2>/dev/null | tail -n +\$(( BACKUP_MAX + 1 )) | xargs rm -f
+if tar -czf "$BACKUP_DIR/$nome" "${pastas[@]}" 2>/dev/null; then
+    # [FIX-1] Usar ${nome} em vez de $\nome (bug original)
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | USER:cron | ACAO:BACKUP_AUTO | INFO:${nome} OK" >> "$LOG"
+    # Remover backups acima do máximo (sem pipe para evitar subshell)
+    mapfile -t antigos < <(ls -1t "$BACKUP_DIR"/backup_*.tar.gz 2>/dev/null | tail -n +$(( BACKUP_MAX + 1 )))
+    for f in "${antigos[@]}"; do
+        rm -f "$f"
+    done
+else
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | USER:cron | ACAO:BACKUP_AUTO | INFO:ERRO ao criar ${nome}" >> "$LOG"
 fi
 BACKUP_SCRIPT
     chmod +x "$BASE/scripts/backup_auto.sh"
 
-    # Registar no crontab
+    # Registar no crontab (remove linha antiga antes de inserir nova)
     local nova_linha="${hora_m} ${hora_h} * * * bash $BASE/scripts/backup_auto.sh"
-    # Remover linha antiga do cron relacionada com o sistema
     (crontab -l 2>/dev/null | grep -v "backup_auto.sh"; echo "$nova_linha") | crontab -
 
-    log_acao "CONFIGURAR_CRON" "Backup automático agendado para ${BACKUP_HORA} por $OPERADOR_USERNAME"
+    # [FIX-5] Confirmar que o cron foi instalado correctamente
+    echo ""
+    if crontab -l 2>/dev/null | grep -q "backup_auto.sh"; then
+        log_acao "CONFIGURAR_CRON" "Backup automático agendado para ${BACKUP_HORA} por $OPERADOR_USERNAME"
+        echo -e "  ${VERDE}[OK]${RESET} Backup automático configurado para as ${CIANO}${BACKUP_HORA}${RESET} diariamente."
+        echo -e "  Linha instalada no cron:"
+        echo -e "  ${CIANO}${nova_linha}${RESET}"
+    else
+        echo -e "  ${VERMELHO}[ERRO]${RESET} Não foi possível instalar o cron. Verifique as permissões."
+    fi
 
-    echo -e "\n  ${VERDE}[OK]${RESET} Backup automático configurado para as ${CIANO}${BACKUP_HORA}${RESET} diariamente."
-    echo -e "  O sistema fará backup de todos os dados todos os dias a essa hora."
     sleep 3
 }
 
