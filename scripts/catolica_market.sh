@@ -322,7 +322,7 @@ menu_logistica() {
         echo "  1) Catálogo de produtos"
         echo "  2) Controlo de stock"
         echo "  3) Alertas de stock mínimo"
-        echo "  4) Cartao de cliente"
+
         separador
         echo "  0) Logout"
         separador
@@ -343,11 +343,7 @@ menu_logistica() {
                else
                    modulo_indisponivel "Fase 04 — Stock" "Amarildo + Joyce"
                fi ;;
-            4) if declare -f menu_cartao &>/dev/null; then
-                   menu_cartao
-               else
-                   modulo_indisponivel "Fase 06 - Cartao de Cliente" "Indira + Manuel"
-               fi ;;
+
             0) fazer_logout ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
@@ -379,7 +375,7 @@ menu_atendente() {
         echo "  3) Registar venda"
         echo "  4) Histórico da minha caixa"
         echo "  5) Relatório do dia"
-        echo "  6) Cartao de cliente"
+
         separador
         echo "  0) Logout"
         separador
@@ -410,11 +406,7 @@ menu_atendente() {
                else
                    modulo_indisponivel "Fase 05 — Caixas" "Joyce"
                fi ;;
-            6) if declare -f menu_cartao &>/dev/null; then
-                   menu_cartao
-               else
-                   modulo_indisponivel "Fase 06 - Cartao de Cliente" "Indira + Manuel"
-               fi ;;
+
             0) fazer_logout ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac

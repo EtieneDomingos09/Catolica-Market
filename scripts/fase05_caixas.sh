@@ -113,7 +113,8 @@ _abrir_caixa() {
     log_acao "ABRIR_CAIXA" "Caixa:$novo_id Operador:$OPERADOR_USERNAME"
 
     echo -e "\n  ${VERDE}[OK]${RESET} Caixa ${NEGRITO}${novo_id}${RESET} aberta às ${hora}."
-    sleep 2
+    echo ""
+    read -rp "  Prima Enter para voltar..." _ < /dev/tty
 }
 
 _fechar_caixa() {
@@ -143,7 +144,7 @@ _fechar_caixa() {
     echo -e "  Operador:    ${NEGRITO}${OPERADOR_NOME}${RESET}"
     echo -e "  Abertura:    ${data_ab} ${hora_ab}"
     echo -e "  Fecho:       ${data_fecho} ${hora_fecho}"
-    echo -e "  Total vendas: ${VERDE}KZ ${total}${RESET}"
+    echo -e "  Total vendas: ${VERDE}${total} KZ${RESET}"
     separador
 
     read -rp "  Confirmar fecho? (s/N): " conf < /dev/tty
@@ -163,8 +164,9 @@ _fechar_caixa() {
 
     log_acao "FECHAR_CAIXA" "Caixa:$id_caixa Operador:$OPERADOR_USERNAME Total:$total"
 
-    echo -e "\n  ${VERDE}[OK]${RESET} Caixa ${id_caixa} fechada. Total: ${VERDE}KZ ${total}${RESET}"
-    sleep 2
+    echo -e "\n  ${VERDE}[OK]${RESET} Caixa ${id_caixa} fechada. Total: ${VERDE}${total} KZ${RESET}"
+    echo ""
+    read -rp "  Prima Enter para voltar..." _ < /dev/tty
 }
 
 _registar_venda() {
@@ -190,14 +192,14 @@ _registar_venda() {
 
     read -rp "  Código do produto: " cod_produto < /dev/tty
     if [ -z "$cod_produto" ]; then
-        echo -e "  ${VERMELHO}Código obrigatório.${RESET}"; sleep 2; return
+        echo -e "  ${VERMELHO}Código obrigatório.${RESET}"; echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
     fi
 
     # Procurar produto no catálogo
     local linha_produto
     linha_produto=$(grep "^${cod_produto};" "$BASE/produtos/produtos.csv" 2>/dev/null)
     if [ -z "$linha_produto" ]; then
-        echo -e "  ${VERMELHO}Produto '$cod_produto' não encontrado.${RESET}"; sleep 2; return
+        echo -e "  ${VERMELHO}Produto '$cod_produto' não encontrado.${RESET}"; echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
     fi
 
     local nome_produto preco desconto_cartao
@@ -211,11 +213,11 @@ _registar_venda() {
     stock_atual="${stock_atual:-0}"
 
     if [ "$stock_atual" -le 0 ] 2>/dev/null; then
-        echo -e "  ${VERMELHO}Produto sem stock disponível.${RESET}"; sleep 2; return
+        echo -e "  ${VERMELHO}Produto sem stock disponível.${RESET}"; echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
     fi
 
     echo -e "  Produto:  ${NEGRITO}${nome_produto}${RESET}"
-    echo -e "  Preço:    KZ ${preco}"
+    echo -e "  Preço:    ${preco} KZ"
     echo -e "  Stock:    ${stock_atual} unidades"
     echo ""
 
@@ -240,7 +242,7 @@ _registar_venda() {
             if cartao_preparar_venda "$id_cartao_usado" "$subtotal" "$desconto_cartao"; then
                 desconto="$desconto_cartao"
                 echo -e "  ${VERDE}Cartão validado:${RESET} ${CARTAO_VENDA_NOME}"
-                echo -e "  Saldo actual:   KZ ${CARTAO_VENDA_SALDO_ANTERIOR}"
+                echo -e "  Saldo actual:   ${CARTAO_VENDA_SALDO_ANTERIOR} KZ"
                 echo -e "  Desconto:       ${desconto}%"
             else
                 echo -e "  ${AMARELO}A continuar sem desconto de cartão.${RESET}"
@@ -262,11 +264,11 @@ _registar_venda() {
     echo -e "  ${NEGRITO}Resumo da venda:${RESET}"
     echo -e "  Produto:    ${nome_produto}"
     echo -e "  Quantidade: ${quantidade}"
-    echo -e "  Preço unit: KZ ${preco}"
+    echo -e "  Preço unit: ${preco} KZ"
     echo -e "  Desconto:   ${desconto}%"
-    echo -e "  ${NEGRITO}Total:      KZ ${total}${RESET}"
+    echo -e "  ${NEGRITO}Total:      ${total} KZ${RESET}"
     [ -n "$id_cartao_usado" ] && \
-        echo -e "  Cartão:     ${CIANO}${id_cartao_usado}${RESET} — Novo saldo: KZ ${CARTAO_VENDA_SALDO_NOVO}"
+        echo -e "  Cartao:     ${CIANO}${id_cartao_usado}${RESET} — Novo saldo: ${CARTAO_VENDA_SALDO_NOVO} KZ"
     separador
 
     read -rp "  Confirmar venda? (s/N): " conf < /dev/tty
@@ -302,7 +304,8 @@ _registar_venda() {
 
     echo -e "\n  ${VERDE}[OK]${RESET} Venda ${NEGRITO}${id_venda}${RESET} registada!"
     echo -e "  Stock actualizado: ${stock_atual} → ${CIANO}${novo_stock}${RESET} unidades"
-    sleep 2
+    echo ""
+    read -rp "  Prima Enter para voltar..." _ < /dev/tty
 }
 
 _historico_caixa() {
@@ -314,14 +317,14 @@ _historico_caixa() {
     if [ -z "$id_pesquisa" ]; then
         id_pesquisa=$(_id_caixa_aberta)
         if [ -z "$id_pesquisa" ]; then
-            echo -e "  ${VERMELHO}Não tem caixa aberta. Introduza um ID.${RESET}"; sleep 2; return
+            echo -e "  ${VERMELHO}Não tem caixa aberta. Introduza um ID.${RESET}"; echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
         fi
     fi
 
     local linha_caixa
     linha_caixa=$(grep "^${id_pesquisa};" "$CAIXAS_FILE" 2>/dev/null)
     if [ -z "$linha_caixa" ]; then
-        echo -e "  ${VERMELHO}Caixa '$id_pesquisa' não encontrada.${RESET}"; sleep 2; return
+        echo -e "  ${VERMELHO}Caixa '$id_pesquisa' não encontrada.${RESET}"; echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
     fi
 
     local operador data_ab hora_ab data_fe hora_fe total estado
@@ -338,7 +341,7 @@ _historico_caixa() {
     echo -e "  Operador:  ${operador}"
     echo -e "  Abertura:  ${data_ab} ${hora_ab}"
     [ -n "$data_fe" ] && echo -e "  Fecho:     ${data_fe} ${hora_fe}"
-    echo -e "  Total:     ${VERDE}KZ ${total}${RESET}"
+    echo -e "  Total:     ${VERDE}${total} KZ${RESET}"
     separador
     echo -e "  ${NEGRITO}Vendas registadas:${RESET}\n"
 
@@ -350,7 +353,7 @@ _historico_caixa() {
     while IFS=';' read -r id_v id_c op data hora cod nome qtd preco desc tot; do
         if [ "$id_c" = "$id_pesquisa" ]; then
             printf "  %-6s %-10s %-28s %-5s %-10s %-5s %-10s\n" \
-                "$id_v" "$hora" "${nome:0:28}" "$qtd" "KZ $preco" "${desc}%" "KZ $tot"
+                "$id_v" "$hora" "${nome:0:28}" "$qtd" "$preco KZ" "${desc}%" "$tot KZ"
             count=$(( count + 1 ))
         fi
     done < <(tail -n +2 "$VENDAS_FILE" 2>/dev/null)
@@ -382,7 +385,7 @@ _relatorio_dia() {
             local num_vendas
             num_vendas=$(grep -c ";${id};" "$VENDAS_FILE" 2>/dev/null || echo 0)
             printf "  │ %-4s │ %-20s │ %-10s │ %-10s │ %8s │ %10s │\n" \
-                "$id" "${op:0:20}" "$hab" "${hfe:--}" "$num_vendas" "KZ $tot"
+                "$id" "${op:0:20}" "$hab" "${hfe:--}" "$num_vendas" "$tot KZ"
             total_geral=$(echo "$total_geral + $tot" | bc 2>/dev/null || echo "$total_geral")
             caixas_hoje=$(( caixas_hoje + 1 ))
         fi
@@ -394,7 +397,7 @@ _relatorio_dia() {
         echo -e "\n  ${AMARELO}Nenhuma caixa aberta hoje.${RESET}"
     else
         echo -e "\n  Caixas abertas hoje: ${CIANO}${caixas_hoje}${RESET}"
-        echo -e "  ${NEGRITO}Total geral do dia: ${VERDE}KZ ${total_geral}${RESET}"
+        echo -e "  ${NEGRITO}Total geral do dia: ${VERDE}${total_geral} KZ${RESET}"
     fi
 
     echo -e "\n  Prima Enter..."; read -r < /dev/tty
