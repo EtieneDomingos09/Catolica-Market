@@ -1,12 +1,12 @@
 #!/bin/bash
 # ============================================================
 # catolica_market.sh — Católica Market
-# Script Principal — Fase 12
+# Script Principal 
 #
 # Responsável: Toda a equipa
 #
 # Carrega os módulos de cada fase via source e gere:
-#   - Login / Logout com SHA-256 + salt (Fase 02)
+#   - Entrada / Saída com SHA-256 + salt (Fase 02)
 #   - Menus por perfil: admin, gerente, logistica, atendente
 #   - Chamada aos módulos das fases seguintes
 #
@@ -31,9 +31,44 @@ OPERADOR_USERNAME=""
 OPERADOR_NOME=""
 OPERADOR_PERFIL=""
 
-# ── Controlo de login ────────────────────────────────────────
+# ── Controlo de entrada ──────────────────────────────────────
 MAX_TENTATIVAS=3
 TEMPO_BLOQUEIO=60
+
+# ============================================================
+# CTRL+C — Confirmação antes de sair
+# O utilizador nunca sai acidentalmente do sistema.
+# ============================================================
+_confirmar_saida() {
+    echo ""
+    echo -ne "  ${AMARELO}Você deseja sair realmente? (s/N): ${RESET}"
+    read -r resposta
+    
+    case "${resposta,,}" in
+        n|não)
+            #echo -e "  ${VERDE}A voltar ao login...${RESET}"
+            sleep 1
+            fazer_entrada
+            return 0
+            ;;
+        *)
+            # Qualquer outra coisa (s, sim, ou ENTER vazio) sai
+            echo ""
+            echo -e "  ${AMARELO}A encerrar o sistema...${RESET}"
+            if [ -n "$OPERADOR_USERNAME" ]; then
+                log_acao "SAIDA_FORCADA" "Sessão terminada por Ctrl+C — $OPERADOR_NOME ($OPERADOR_PERFIL)"
+            fi
+            sleep 1
+            exit 0
+            ;;
+    esac
+    
+    # Restaurar trap de protecção
+    trap '_confirmar_saida' INT
+}
+
+# Activar protecção Ctrl+C logo no arranque
+trap '_confirmar_saida' INT
 
 # ============================================================
 # CARREGAR MÓDULOS DAS FASES
@@ -44,7 +79,7 @@ TEMPO_BLOQUEIO=60
 _carregar_modulos() {
     local dir="$BASE/scripts"
 
-    # Fase 02 — Utilizadores & Permissões (Indira) ✅
+    # Fase 02 — Utilizadores & Permissões (Indira) 
     if [ -f "$dir/fase02_usuarios.sh" ]; then
         source "$dir/fase02_usuarios.sh"
     else
@@ -52,31 +87,37 @@ _carregar_modulos() {
         exit 1
     fi
 
-    # Fase 03 — Catálogo de Produtos (Amarildo) 🔄
+    # Verificar que a fase02 exportou a variável crítica
+    if [ -z "$CSV_USERS" ]; then
+        echo -e "${VERMELHO}[ERRO]${RESET} CSV_USERS não definido pela fase02. Verifique fase02_usuarios.sh"
+        exit 1
+    fi
+
+    # Fase 03 — Catálogo de Produtos (Amarildo) 
     [ -f "$dir/fase03_produtos.sh" ]  && source "$dir/fase03_produtos.sh"
 
-    # Fase 04 — Controlo de Stock (Amarildo + Joyce) 🔄
+    # Fase 04 — Controlo de Stock (Amarildo + Joyce) 
     [ -f "$dir/fase04_stock.sh" ]     && source "$dir/fase04_stock.sh"
 
-    # Fase 05 — Caixas & Operadores (Joyce) 🔄
+    # Fase 05 — Caixas & Operadores (Joyce) 
     [ -f "$dir/fase05_caixas.sh" ]    && source "$dir/fase05_caixas.sh"
 
-    # Fase 06 — Cartão de Cliente (Indira + Manuel) 🔄
+    # Fase 06 — Cartão de Cliente (Indira + Manuel) 
     [ -f "$dir/fase06_cartao.sh" ]    && source "$dir/fase06_cartao.sh"
 
-    # Fase 07 — Backup Diário (Joyce + Etiene) 🔄
+    # Fase 07 — Cópia de Segurança Diária (Joyce + Etiene) 
     [ -f "$dir/fase07_backup.sh" ]    && source "$dir/fase07_backup.sh"
 
-    # Fase 08 — Limpeza do Sistema (Joyce) 🔄
+    # Fase 08 — Limpeza do Sistema (Joyce) 
     [ -f "$dir/fase08_limpeza.sh" ]   && source "$dir/fase08_limpeza.sh"
 
-    # Fase 09 — Sistema de Ficheiros (Amarildo) 🔄
+    # Fase 09 — Sistema de Ficheiros (Amarildo) 
     [ -f "$dir/fase09_ficheiros.sh" ] && source "$dir/fase09_ficheiros.sh"
 
-    # Fase 10 — Rede & Filiais (Manuel) 🔄
+    # Fase 10 — Rede & Filiais (Manuel) 
     [ -f "$dir/fase10_rede.sh" ]      && source "$dir/fase10_rede.sh"
 
-    # Fase 11 — Auditoria & Logs (Etiene + Indira) 🔄
+    # Fase 11 — Auditoria & Registos (Etiene + Indira) 
     [ -f "$dir/fase11_auditoria.sh" ] && source "$dir/fase11_auditoria.sh"
 }
 
@@ -91,7 +132,7 @@ cabecalho() {
     clear
     echo -e "${AZUL}${NEGRITO}"
     echo "  ╔══════════════════════════════════════════╗"
-    echo "  ║         CATÓLICA MARKET — SO I           ║"
+    echo "  ║              CATÓLICA MARKET             ║"
     echo "  ╚══════════════════════════════════════════╝"
     echo -e "${RESET}"
 }
@@ -111,15 +152,15 @@ modulo_indisponivel() {
 }
 
 # ============================================================
-# LOGIN
+# ENTRADA NO SISTEMA
 # ============================================================
-fazer_login() {
+fazer_entrada() {
     local tentativas=0
     local bloqueio="/tmp/.cm_bloqueio"
 
     while true; do
         cabecalho
-        echo -e "  ${NEGRITO}LOGIN DO SISTEMA${RESET}"
+        echo -e "               ${NEGRITO}ENTRAR NO SISTEMA${RESET}"
         separador
 
         # Verificar bloqueio
@@ -143,39 +184,50 @@ fazer_login() {
         read -rp "  Utilizador: " username
         [ -z "$username" ] && { echo -e "  ${VERMELHO}Campo obrigatório.${RESET}"; sleep 1; continue; }
 
-        # Usa a leitura com asteriscos da fase02
-        _ler_password "  Password:   "
+        _ler_password "  Senha:    "
         local password="$SENHA_LIDA"
         echo ""
 
-        if ! usuario_existe_csv "$username"; then
-            echo -e "  ${VERMELHO}[ERRO]${RESET} Utilizador não encontrado."
-            log_acao "LOGIN_FALHOU" "Utilizador '$username' inexistente"
-            tentativas=$(( tentativas + 1 ))
+        # ── Validação unificada — não revelar qual campo está errado ──
+        local entrada_valida=0
 
-        elif ! usuario_ativo "$username"; then
-            echo -e "  ${VERMELHO}[ERRO]${RESET} Conta inactiva. Contacte o administrador."
-            log_acao "LOGIN_FALHOU" "Conta '$username' inactiva"
-            sleep 2; continue
+        if usuario_existe_csv "$username" && usuario_ativo "$username" \
+            && verificar_senha_interna "$username" "$password"; then
+            entrada_valida=1
+        fi
 
-        elif verificar_senha_interna "$username" "$password"; then
-            # Login bem-sucedido
+        if [ "$entrada_valida" -eq 1 ]; then
+            # Entrada bem-sucedida
             rm -f "$bloqueio"
             tentativas=0
             OPERADOR_USERNAME="$username"
             OPERADOR_PERFIL=$(obter_grupo_usuario "$username")
             OPERADOR_NOME=$(grep -m1 "^[^;]*;${username};" "$CSV_USERS" | cut -d';' -f3)
             OPERADOR_ID=$(grep -m1 "^[^;]*;${username};" "$CSV_USERS" | cut -d';' -f1)
-            log_acao "LOGIN" "Sessão iniciada — perfil: $OPERADOR_PERFIL"
+            log_acao "ENTRADA" "Sessão iniciada — perfil: $OPERADOR_PERFIL"
+            _registar_acesso_csv "$username" "$OPERADOR_PERFIL" "ENTRADA" "OK"
+
             echo -e "  ${VERDE}[OK]${RESET} Bem-vindo, ${NEGRITO}${OPERADOR_NOME}${RESET}!"
             sleep 1
             return 0
 
         else
+            # Conta inactiva — caso especial que não revela o username
+            if usuario_existe_csv "$username" && ! usuario_ativo "$username"; then
+                echo -e "  ${VERMELHO}[ERRO]${RESET} Conta suspensa. Contacte o administrador."
+                log_acao "ENTRADA_FALHOU" "Conta '$username' inactiva"
+                _registar_acesso_csv "$username" "" "ENTRADA" "CONTA_INACTIVA"
+                sleep 2; continue
+            fi
+
+            # Mensagem genérica — não revela se o utilizador existe ou se foi a password
             tentativas=$(( tentativas + 1 ))
             local restantes=$(( MAX_TENTATIVAS - tentativas ))
-            echo -e "  ${VERMELHO}[ERRO]${RESET} Password incorrecta. Restam: ${AMARELO}${restantes}${RESET}"
-            log_acao "LOGIN_FALHOU" "Password errada para '$username'"
+            echo -e "  ${VERMELHO}[ERRO]${RESET} Utilizador ou password incorrectos."
+            [ "$restantes" -gt 0 ] && \
+                echo -e "  Tentativas restantes: ${AMARELO}${restantes}${RESET}"
+            log_acao "ENTRADA_FALHOU" "Credenciais inválidas para '$username'"
+            _registar_acesso_csv "$username" "" "ENTRADA" "FALHOU"
 
             if [ "$tentativas" -ge "$MAX_TENTATIVAS" ]; then
                 date +%s > "$bloqueio"
@@ -185,23 +237,23 @@ fazer_login() {
             fi
         fi
 
-        sleep 1
+        sleep 3
     done
 }
 
 # ============================================================
-# LOGOUT
+# SAÍDA DO SISTEMA
 # ============================================================
-fazer_logout() {
-    log_acao "LOGOUT" "Sessão terminada — $OPERADOR_NOME ($OPERADOR_PERFIL)"
+fazer_saida() {
+    log_acao "SAIDA" "Sessão terminada — $OPERADOR_NOME ($OPERADOR_PERFIL)"
+    _registar_acesso_csv "$OPERADOR_USERNAME" "$OPERADOR_PERFIL" "SAIDA" "OK"
     echo -e "\n  ${CIANO}Até logo, ${NEGRITO}${OPERADOR_NOME}${RESET}${CIANO}!${RESET}"
     OPERADOR_ID=""
     OPERADOR_USERNAME=""
     OPERADOR_NOME=""
     OPERADOR_PERFIL=""
     sleep 1
-    fazer_login
-    abrir_menu
+    # Não chama nada — o loop principal no ponto de entrada retoma
 }
 
 # ============================================================
@@ -209,25 +261,28 @@ fazer_logout() {
 # ============================================================
 
 # ── ADMIN ────────────────────────────────────────────────────
-# Responsabilidades: utilizadores, logs, backup, limpeza, rede, auditoria
 menu_admin() {
     while true; do
         cabecalho
-        echo -e "  ${NEGRITO}MENU ADMINISTRADOR${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
+        echo -e "  ${NEGRITO}PAINEL ADMINISTRADOR${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
         echo "  1) Gestão de utilizadores"
-        echo "  2) Ver logs do sistema"
+        echo "  2) Logs do sistema"
         echo "  3) Backup manual"
         echo "  4) Limpeza do sistema"
         echo "  5) Configurar rede"
         echo "  6) Auditoria interna"
         separador
-        echo "  0) Logout"
+        echo "  0) Sair"
         separador
         read -rp "  Opção: " op
         case "$op" in
-            1) menu_gestao_utilizadores ;;
-            2) _ver_logs ;;
+            1) if declare -f menu_gestao_utilizadores &>/dev/null; then
+                   menu_gestao_utilizadores "admin"
+               else
+                   modulo_indisponivel "Fase 02 — Utilizadores" "Indira"
+               fi ;;
+            2) _ver_registos ;;
             3) if declare -f menu_backup &>/dev/null; then
                    menu_backup
                else
@@ -248,28 +303,25 @@ menu_admin() {
                else
                    modulo_indisponivel "Fase 11 — Auditoria" "Etiene + Indira"
                fi ;;
-            0) fazer_logout ;;
+            0) fazer_saida; return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
     done
 }
 
 # ── GERENTE ──────────────────────────────────────────────────
-# Responsabilidades: relatório de vendas, logística (emergência),
-#                    auditoria interna
-# NOTA: gestão de utilizadores removida — exclusividade do Admin
-#       para evitar criação de contas falsas
 menu_gerente() {
     while true; do
         cabecalho
-        echo -e "  ${NEGRITO}MENU GERENTE${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
+        echo -e "  ${NEGRITO}PAINEL GERENTE${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
         echo "  1) Relatório de vendas do dia"
         echo "  2) Histórico de caixa"
-        echo "  3) Logística (emergência)"
+        echo "  3) Logística"
         echo "  4) Auditoria interna"
+        echo "  5) Cartão de cliente"
         separador
-        echo "  0) Logout"
+        echo "  0) Sair"
         separador
         read -rp "  Opção: " op
         case "$op" in
@@ -293,25 +345,29 @@ menu_gerente() {
                else
                    modulo_indisponivel "Fase 11 — Auditoria" "Etiene + Indira"
                fi ;;
-            0) fazer_logout ;;
+            5) if declare -f menu_cartao &>/dev/null; then
+                   menu_cartao
+               else
+                   modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
+               fi ;;
+            0) fazer_saida; return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
     done
 }
 
 # ── LOGÍSTICA ────────────────────────────────────────────────
-# Responsabilidades: catálogo de produtos, controlo de stock
-#                    completo, alertas de rotura
 menu_logistica() {
     while true; do
         cabecalho
-        echo -e "  ${NEGRITO}MENU LOGÍSTICA${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
+        echo -e "  ${NEGRITO}PAINEL LOGÍSTICA${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
         echo "  1) Catálogo de produtos"
         echo "  2) Controlo de stock"
         echo "  3) Alertas de stock mínimo"
+        echo "  4) Cartão de cliente"
         separador
-        echo "  0) Logout"
+        echo "  0) Sair"
         separador
         read -rp "  Opção: " op
         case "$op" in
@@ -330,21 +386,24 @@ menu_logistica() {
                else
                    modulo_indisponivel "Fase 04 — Stock" "Amarildo + Joyce"
                fi ;;
-            0) fazer_logout ;;
+            4) if declare -f menu_cartao &>/dev/null; then
+                   menu_cartao
+               else
+                   modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
+               fi ;;
+            0) fazer_saida; return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
     done
 }
 
 # ── ATENDENTE ────────────────────────────────────────────────
-# Responsabilidades: abrir/fechar caixa, registar vendas,
-#                    consultar histórico da sua caixa
 menu_atendente() {
     while true; do
         cabecalho
-        echo -e "  ${NEGRITO}MENU ATENDENTE${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
+        echo -e "  ${NEGRITO}PAINEL ATENDENTE${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
 
-        # Mostrar estado da caixa directamente no menu
+        # Mostrar estado da caixa directamente no painel
         if declare -f _id_caixa_aberta &>/dev/null; then
             local id_aberta
             id_aberta=$(_id_caixa_aberta)
@@ -361,8 +420,9 @@ menu_atendente() {
         echo "  3) Registar venda"
         echo "  4) Histórico da minha caixa"
         echo "  5) Relatório do dia"
+        echo "  6) Cartão de cliente"
         separador
-        echo "  0) Logout"
+        echo "  0) Sair"
         separador
         read -rp "  Opção: " op
         case "$op" in
@@ -391,50 +451,62 @@ menu_atendente() {
                else
                    modulo_indisponivel "Fase 05 — Caixas" "Joyce"
                fi ;;
-            0) fazer_logout ;;
+            6) if declare -f menu_cartao &>/dev/null; then
+                   menu_cartao
+               else
+                   modulo_indisponivel "Fase 06 — Cartão de Cliente" "Indira + Manuel"
+               fi ;;
+            0) fazer_saida; return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
     done
 }
 
-# ── Ver logs (nativo do main) ────────────────────────────────
-_ver_logs() {
+# ── Ver registos (nativo do main) ───────────────────────────
+_ver_registos() {
     cabecalho
-    echo -e "  ${NEGRITO}ÚLTIMAS 30 ENTRADAS DO LOG${RESET}"
+    echo -e "  ${NEGRITO}ÚLTIMAS 30 ENTRADAS DO REGISTO${RESET}"
     separador
     echo ""
-    tail -30 "$LOG" 2>/dev/null || echo -e "  ${AMARELO}Log ainda vazio.${RESET}"
+    tail -30 "$LOG" 2>/dev/null || echo -e "  ${AMARELO}Registo ainda vazio.${RESET}"
     echo ""
     separador
     echo -e "  Prima Enter para voltar..."; read -r
 }
 
 # ============================================================
-# ROTEADOR DE MENUS
+# ROTEADOR DE PAINÉIS
 # ============================================================
-abrir_menu() {
+abrir_painel() {
     case "$OPERADOR_PERFIL" in
         admin)     menu_admin ;;
         gerente)   menu_gerente ;;
         logistica) menu_logistica ;;
         atendente) menu_atendente ;;
         *)
-            echo -e "  ${VERMELHO}Perfil '$OPERADOR_PERFIL' não reconhecido.${RESET}"
-            sleep 2; fazer_logout ;;
+            echo -e "  ${VERMELHO}Perfil '$OPERADOR_PERFIL' não reconhecido. A terminar sessão.${RESET}"
+            log_acao "ERRO_PERFIL" "Perfil '$OPERADOR_PERFIL' inválido para '$OPERADOR_USERNAME'"
+            sleep 2
+            fazer_saida ;;
     esac
 }
 
 # ============================================================
 # PONTO DE ENTRADA
 # ============================================================
-if [ "$EUID" -ne 0 ]; then
-    echo -e "${VERMELHO}[ERRO]${RESET} Execute como root: sudo bash catolica_market.sh"
-    exit 1
-fi
+# if [ "$EUID" -ne 0 ]; then
+#    echo -e "${VERMELHO}[ERRO]${RESET} Execute como administrador: sudo bash catolica_market.sh"
+#   exit 1
+# fi
 
 mkdir -p "$BASE/scripts" "$BASE/logs"
 
 _carregar_modulos
 setup_usuarios   # inicializa CSV e utilizador admin (Fase 02)
-fazer_login
-abrir_menu
+
+# Loop principal — elimina recursividade no logout
+# fazer_saida limpa as variáveis de sessão e retorna aqui
+while true; do
+    fazer_entrada
+    abrir_painel
+done
