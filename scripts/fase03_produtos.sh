@@ -69,7 +69,7 @@ _cadastrar_produto() {
     fi
 
     while true; do
-        read -rp "  Preço (AOA): " preco
+        read -rp "  Preço (kz): " preco
         [[ "$preco" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] && break
         echo -e "  ${VERMELHO}Preço inválido (ex: 10.50).${RESET}"
     done
@@ -114,7 +114,7 @@ _listar_produtos() {
     echo ""
     printf "  ┌──────┬────────────────────────────────┬───────────────┬────────────┬──────────┐\n"
     printf "  │ %-4s │ %-30s │ %-13s │ %-10s │ %-8s │\n" \
-        "CÓD" "NOME" "CATEGORIA" "PREÇO (AOA)" "DESC.%"
+        "CÓD" "NOME" "CATEGORIA" "PREÇO (kz)" "DESC.%"
     printf "  ├──────┼────────────────────────────────┼───────────────┼────────────┼──────────┤\n"
 
     while IFS=';' read -r codigo nome categoria preco desconto; do

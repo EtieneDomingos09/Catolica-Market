@@ -54,10 +54,10 @@ _ver_stock() {
     fi
 
     echo ""
-    printf "  ┌──────┬────────────────────────────────┬────────────┬───────────────┬────────┐\n"
-    printf "  │ %-4s │ %-30s │ %-10s │ %-13s │ %-6s │\n" \
+    printf "  ┌──────────┬────────────────────────────────┬────────────┬───────────────┬─────────┐\n"
+    printf "  │ %-8s  │ %-30s │ %-10s │ %-10s   │ %-8s│\n" \
         "CÓD" "NOME" "QUANTIDADE" "LOCALIZAÇÃO" "ALERTA"
-    printf "  ├──────┼────────────────────────────────┼────────────┼───────────────┼────────┤\n"
+    printf "  ├──────────┼────────────────────────────────┼────────────┼───────────────┼─────────┤\n"
 
     while IFS=';' read -r codigo quantidade localizacao; do
         local nome alerta
@@ -67,12 +67,12 @@ _ver_stock() {
         else
             alerta="${VERDE}OK${RESET}"
         fi
-        printf "  │ %-4s │ %-30s │ %10s │ %-13s │ " \
+        printf "  │ %-8s │ %-30s  │ %-10s │ %13s │ %5s" \
             "${codigo:0:4}" "${nome:0:30}" "${quantidade}" "${localizacao:0:13}"
         echo -e "${alerta} │"
     done < <(tail -n +2 "$STOCK_FILE")
 
-    printf "  └──────┴────────────────────────────────┴────────────┴───────────────┴────────┘\n"
+    printf "  └──────────┴────────────────────────────────┴────────────┴───────────────┴─────────┘\n"
     echo -e "\n  Total: ${CIANO}${total}${RESET} produto(s) em stock"
     echo -e "  Alerta de stock mínimo: ${VERMELHO}≤ ${STOCK_MINIMO} unidades${RESET}"
     echo -e "\n  Prima Enter..."; read -r
