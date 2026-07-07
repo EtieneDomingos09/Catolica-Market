@@ -380,6 +380,11 @@ verificar_senha_interna() {
 }
 
 # Verifica se utilizador existe no CSV
+usuario_cod_existe_csv() {
+    grep -q "^${1};" "$CSV_USERS" 2>/dev/null
+}
+
+# Verifica se utilizador existe no CSV
 usuario_existe_csv() {
     grep -q "^[^;]*;${1};" "$CSV_USERS" 2>/dev/null
 }
@@ -454,10 +459,11 @@ menu_gestao_utilizadores() {
         separador
         echo "  1) Criar utilizador"
         echo "  2) Listar utilizadores"
-        # Opção 3 apenas para administradores
-        [ "$modo" = "admin" ] && echo "  3) Desactivar utilizador"
-        echo "  4) Alterar palavra-passe"
-        echo "  5) Listar perfis e membros"
+        # Opção 3 e 4 apenas para administradores
+        [ "$modo" = "admin" ] && echo "  3) Desbloqueiar utilizador"
+        [ "$modo" = "admin" ] && echo "  4) Bloqueiar utilizador"
+        echo "  5) Alterar palavra-passe"
+        echo "  6) Listar perfis e membros"
         separador
         echo "  0) Voltar"
         separador
@@ -466,12 +472,17 @@ menu_gestao_utilizadores() {
             1) _criar_utilizador ;;
             2) _listar_utilizadores ;;
             3) if [ "$modo" = "admin" ]; then
-                   _remover_utilizador
+                   _desbloqueiar_utilizador
                else
                    echo -e "  ${VERMELHO}Sem permissão para esta acção.${RESET}"; sleep 2
                fi ;;
-            4) _alterar_password ;;
-            5) _listar_perfis ;;
+            4) if [ "$modo" = "admin" ]; then
+                   _bloqueiar_utilizador
+               else
+                   echo -e "  ${VERMELHO}Sem permissão para esta acção.${RESET}"; sleep 2
+               fi ;;
+            5) _alterar_password ;;
+            6) _listar_perfis ;;
             0) return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
@@ -566,44 +577,83 @@ _listar_utilizadores() {
     echo -e "\n  Prima Enter..."; read -r
 }
 
-# ── Desactivar (antes: remover) ──────────────────────────────
-_remover_utilizador() {
+# ── Desbloqueiar ──────────────────────────────
+_desbloqueiar_utilizador() {
     cabecalho
-    echo -e "  ${NEGRITO}DESACTIVAR UTILIZADOR${RESET}"
+    echo -e "  ${NEGRITO}DESBLOQUEIAR UTILIZADOR${RESET}"
     separador
 
-    echo -e "  Utilizadores activos:"
-    tail -n +2 "$CSV_USERS" | grep ";ativo$" | cut -d';' -f2 | while read -r u; do
-        echo "    - $u"
-    done
+    echo -e "  Utilizadores bloqueiados:"
+    tail -n +2 "$CSV_USERS" | awk -F';' '$NF=="inativo" { printf "  ➡️  %-5s %s\n", $1, $2 }'
     echo ""
 
-    read -rp "  Nome de utilizador a desactivar: " user_rem
+    read -rp "  Nº do utilizador a desbloqueiar: " user_cod
 
-    if [ -z "$user_rem" ]; then
+    if [ -z "$user_cod" ]; then
         echo -e "  ${VERMELHO}Campo obrigatório.${RESET}"; sleep 2; return
     fi
-    if [ "$user_rem" = "$OPERADOR_USERNAME" ]; then
-        echo -e "  ${VERMELHO}Não pode desactivar a sua própria conta.${RESET}"; sleep 2; return
+    if [ "$user_cod" = "$OPERADOR_ID" ]; then
+        echo -e "  ${VERMELHO}Não pode desbloqueiar a sua própria conta.${RESET}"; sleep 2; return
     fi
-    if ! usuario_existe_csv "$user_rem"; then
-        echo -e "  ${VERMELHO}Utilizador '$user_rem' não encontrado.${RESET}"; sleep 2; return
+    if ! usuario_cod_existe_csv "$user_cod"; then
+        echo -e "  ${VERMELHO}Utilizador '$user_cod' não encontrado.${RESET}"; sleep 2; return
     fi
 
-    read -rp "  Confirmar desactivação de '$user_rem'? (s/N): " confirma
+    read -rp "  Confirmar desbloqueio de '$user_cod'? (s/N): " confirma
     [[ ! "$confirma" =~ ^[sS]$ ]] && { echo -e "  ${AMARELO}Cancelado.${RESET}"; sleep 1; return; }
 
     # Marcar como inativo no CSV primeiro — só depois apagar o hash
-    sed -i "/^[^;]*;${user_rem};/s/;ativo$/;inativo/" "$CSV_USERS"
+    sed -i "/^${user_cod};/s/;inativo$/;ativo/" "$CSV_USERS"
 
     # Verificar que o sed correu com sucesso antes de apagar o hash
-    if grep -q "^[^;]*;${user_rem};.*inativo$" "$CSV_USERS"; then
-        rm -f "$PASTA_SENHAS/${user_rem}.hash"
-        log_acao "DESACTIVAR_USER" "Utilizador '$user_rem' desactivado por '$OPERADOR_USERNAME'"
-        echo -e "\n  ${VERDE}[OK]${RESET} Utilizador '${user_rem}' desactivado com sucesso."
+    if grep -q "^${user_cod};.*ativo$" "$CSV_USERS"; then
+        #rm -f "$PASTA_SENHAS/${user_cod}.hash"
+        log_acao "DESBLOQUEIO" "Utilizador '$user_cod' desbloqueiado por '$OPERADOR_USERNAME'"
+        echo -e "\n  ${VERDE}[OK]${RESET} Utilizador '${user_cod}' desbloqueiado com sucesso."
     else
-        log_acao "ERRO_DESACTIVAR" "Falha ao desactivar '$user_rem' por '$OPERADOR_USERNAME'"
-        echo -e "\n  ${VERMELHO}[ERRO]${RESET} Não foi possível desactivar o utilizador. Tente novamente."
+        log_acao "ERRO_DESBLOQUEIO" "Falha ao desbloqueiar '$user_cod' por '$OPERADOR_USERNAME'"
+        echo -e "\n  ${VERMELHO}[ERRO]${RESET} Não foi possível desbloqueiar o utilizador. Tente novamente."
+    fi
+
+    sleep 2
+}
+
+# ── Bloqueiar ──────────────────────────────
+_bloqueiar_utilizador() {
+    cabecalho
+    echo -e "  ${NEGRITO}BLOQUEIAR UTILIZADOR${RESET}"
+    separador
+
+    echo -e "  Utilizadores activos:"
+    tail -n +2 "$CSV_USERS" | awk -F';' '$NF=="ativo" { printf "  ➡️  %-5s %s\n", $1, $2 }'
+
+    echo ""
+
+    read -rp "  Nº do utilizador a bloqueiar: " user_cod
+
+    if [ -z "$user_cod" ]; then
+        echo -e "  ${VERMELHO}Campo obrigatório.${RESET}"; sleep 2; return
+    fi
+    if [ "$user_cod" = "$OPERADOR_ID" ]; then
+        echo -e "  ${VERMELHO}Não pode bloqueiar a sua própria conta.${RESET}"; sleep 2; return
+    fi
+    if ! usuario_cod_existe_csv "$user_cod"; then
+        echo -e "  ${VERMELHO}Utilizador '$user_cod' não encontrado.${RESET}"; sleep 2; return
+    fi
+
+    read -rp "  Confirmar bloqueio de '$user_cod'? (s/N): " confirma
+    [[ ! "$confirma" =~ ^[sS]$ ]] && { echo -e "  ${AMARELO}Cancelado.${RESET}"; sleep 1; return; }
+
+    # Marcar como inativo no CSV primeiro — só depois apagar o hash
+    sed -i "/^${user_cod};/s/;ativo$/;bloqueiado/" "$CSV_USERS"
+
+    # Verificar que o sed correu com sucesso antes de apagar o hash
+    if grep -q "^${user_cod};.*bloqueiado$" "$CSV_USERS"; then
+        log_acao "BLOQUEIO" "Utilizador '$user_cod' bloqueiado por '$OPERADOR_USERNAME'"
+        echo -e "\n  ${VERDE}[OK]${RESET} Utilizador '${user_cod}' bloqueiado com sucesso."
+    else
+        log_acao "ERRO_BLOQUEIO" "Falha ao bloqueiar '$user_cod' por '$OPERADOR_USERNAME'"
+        echo -e "\n  ${VERMELHO}[ERRO]${RESET} Não foi possível bloqueiar o utilizador. Tente novamente."
     fi
 
     sleep 2

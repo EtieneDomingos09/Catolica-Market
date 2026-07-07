@@ -164,12 +164,20 @@ cabecalho_centro() {
 }
 
 separador() {
-    echo -e "${CIANO}  ──────────────────────────────────────────${RESET}"
+    echo -e "${CIANO}  ───────────────────────────────────────────────${RESET}"
 }
 
 separador_centro() {
     centralizar "${CIANO}───────────────────────────────────────────────────${RESET}"
 }
+
+cancelar_operacao() {
+    echo ""
+    echo -e "  ${AMARELO}Operação cancelada.${RESET}"
+    sleep 1
+    return
+}
+
 # Chamada quando um módulo ainda não foi implementado
 modulo_indisponivel() {
     local fase="$1" responsavel="$2"
