@@ -454,10 +454,11 @@ menu_gestao_utilizadores() {
         separador
         echo "  1) Criar utilizador"
         echo "  2) Listar utilizadores"
-        # Opção 3 apenas para administradores
-        [ "$modo" = "admin" ] && echo "  3) Desactivar utilizador"
-        echo "  4) Alterar palavra-passe"
-        echo "  5) Listar perfis e membros"
+        # Opção 3 e 4 apenas para administradores
+        [ "$modo" = "admin" ] && echo "  3) Activar utilizador"
+        [ "$modo" = "admin" ] && echo "  4) Desactivar utilizador"
+        echo "  5) Alterar palavra-passe"
+        echo "  6) Listar perfis e membros"
         separador
         echo "  0) Voltar"
         separador
@@ -466,12 +467,17 @@ menu_gestao_utilizadores() {
             1) _criar_utilizador ;;
             2) _listar_utilizadores ;;
             3) if [ "$modo" = "admin" ]; then
+                   _ativar_utilizador
+               else
+                   echo -e "  ${VERMELHO}Sem permissão para esta acção.${RESET}"; sleep 2
+               fi ;;
+            4) if [ "$modo" = "admin" ]; then
                    _remover_utilizador
                else
                    echo -e "  ${VERMELHO}Sem permissão para esta acção.${RESET}"; sleep 2
                fi ;;
-            4) _alterar_password ;;
-            5) _listar_perfis ;;
+            5) _alterar_password ;;
+            6) _listar_perfis ;;
             0) return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac
@@ -598,12 +604,56 @@ _remover_utilizador() {
 
     # Verificar que o sed correu com sucesso antes de apagar o hash
     if grep -q "^[^;]*;${user_rem};.*inativo$" "$CSV_USERS"; then
-        rm -f "$PASTA_SENHAS/${user_rem}.hash"
+        #rm -f "$PASTA_SENHAS/${user_rem}.hash"
         log_acao "DESACTIVAR_USER" "Utilizador '$user_rem' desactivado por '$OPERADOR_USERNAME'"
         echo -e "\n  ${VERDE}[OK]${RESET} Utilizador '${user_rem}' desactivado com sucesso."
     else
         log_acao "ERRO_DESACTIVAR" "Falha ao desactivar '$user_rem' por '$OPERADOR_USERNAME'"
         echo -e "\n  ${VERMELHO}[ERRO]${RESET} Não foi possível desactivar o utilizador. Tente novamente."
+    fi
+
+    sleep 2
+}
+
+
+# ── Activar (antes: remover) ──────────────────────────────
+_ativar_utilizador() {
+    cabecalho
+    echo -e "  ${NEGRITO}ACTIVAR UTILIZADOR${RESET}"
+    separador
+
+    echo -e "  Utilizadores inactivos:"
+    tail -n +2 "$CSV_USERS" | grep ";inativo$" | cut -d';' -f2 | while read -r u; do
+        echo "    - $u"
+    done
+    echo ""
+
+    read -rp "  Nome de utilizador a activar: " user_active
+
+    if [ -z "$user_active" ]; then
+        echo -e "  ${VERMELHO}Campo obrigatório.${RESET}"; sleep 2; return
+    fi
+    if [ "$user_active" = "$OPERADOR_USERNAME" ]; then
+        echo -e "  ${VERMELHO}Não pode activar a sua própria conta.${RESET}"; sleep 2; return
+    fi
+    if ! usuario_existe_csv "$user_active"; then
+        echo -e "  ${VERMELHO}Utilizador '$user_active' não encontrado.${RESET}"; sleep 2; return
+    fi
+
+    read -rp "  Confirmar activação de '$user_active'? (s/N): " confirma
+    [[ ! "$confirma" =~ ^[sS]$ ]] && { echo -e "  ${AMARELO}Cancelado.${RESET}"; sleep 1; return; }
+
+    # Marcar como ativo no CSV primeiro — só depois apagar o hash
+    sed -i "/^[^;]*;${user_active};/s/;inativo$/;ativo/" "$CSV_USERS"
+
+    # Verificar que o sed correu com sucesso antes de apagar o hash
+    if grep -q "^[^;]*;${user_active};.*ativo$" "$CSV_USERS"; then
+        #rm -f "$PASTA_SENHAS/${user_active}.hash"
+        log_acao "ACTIVAR_USER" "Utilizador '$user_active' activado por '$OPERADOR_USERNAME'"
+        echo -e "\n  ${VERDE}[OK]${RESET} Utilizador '${user_active}' activado com sucesso."
+    else
+        log_acao "ERRO_ACTIVATE" "Falha ao activar '$user_active' por '$OPERADOR_USERNAME'"
+        echo -e "\n  ${VERMELHO}[ERRO]${RESET} Não foi possível activar o utilizador. Tente novamente."
     fi
 
     sleep 2

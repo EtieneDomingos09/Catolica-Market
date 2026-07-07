@@ -137,8 +137,38 @@ cabecalho() {
     echo -e "${RESET}"
 }
 
+
+cabecalho_centro() {
+    clear
+    centro "${AZUL}${NEGRITO}"
+    centro "  ╔══════════════════════════════════════════╗"
+    centro "  ║              CATÓLICA MARKET             ║"
+    centro "  ╚══════════════════════════════════════════╝"
+    centro "${RESET}"
+}
+
 separador() {
     echo -e "${CIANO}  ──────────────────────────────────────────${RESET}"
+}
+
+separador_centro() {
+    centro "${CIANO}  ───────────────────────────────────────────────${RESET}"
+}
+
+centro() {
+    local texto="$1"
+    local largura=$(tput cols)
+    local comprimento=${#texto}
+
+    # Remove códigos ANSI do cálculo (cores)
+    local limpo
+    limpo=$(echo -e "$texto" | sed 's/\x1B\[[0-9;]*[mK]//g')
+    comprimento=${#limpo}
+
+    local espacos=$(( (largura - comprimento) / 2 ))
+    (( espacos < 0 )) && espacos=0
+
+    printf "%*s%s\n" "$espacos" "" "$(echo -e "$texto")"
 }
 
 # Chamada quando um módulo ainda não foi implementado
@@ -159,9 +189,9 @@ fazer_entrada() {
     local bloqueio="/tmp/.cm_bloqueio"
 
     while true; do
-        cabecalho
-        echo -e "               ${NEGRITO}ENTRAR NO SISTEMA${RESET}"
-        separador
+        cabecalho_centro
+        centro "${NEGRITO}ENTRAR NO SISTEMA${RESET}"
+        separador_centro
 
         # Verificar bloqueio
         if [ -f "$bloqueio" ]; then
@@ -171,8 +201,8 @@ fazer_entrada() {
             decorrido=$(( agora - bloqueado_em ))
             if [ "$decorrido" -lt "$TEMPO_BLOQUEIO" ]; then
                 restante=$(( TEMPO_BLOQUEIO - decorrido ))
-                echo -e "\n  ${VERMELHO}[BLOQUEADO]${RESET} Demasiadas tentativas falhadas."
-                echo -e "  Aguarde ${AMARELO}${restante}s${RESET}.\n"
+                centro "\n  ${VERMELHO}[BLOQUEADO]${RESET} Demasiadas tentativas falhadas."
+                centro "  Aguarde ${AMARELO}${restante}s${RESET}.\n"
                 sleep 3; continue
             else
                 rm -f "$bloqueio"
