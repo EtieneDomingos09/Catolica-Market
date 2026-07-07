@@ -128,6 +128,22 @@ log_acao() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') | OP:${OPERADOR_ID:-SISTEMA} | ACAO:$1 | INFO:$2" >> "$LOG"
 }
 
+centralizar() {
+    local texto="$1"
+    local largura=$(tput cols)
+    local comprimento=${#texto}
+
+    # Remove códigos ANSI do cálculo (cores)
+    local limpo
+    limpo=$(echo -e "$texto" | sed 's/\x1B\[[0-9;]*[mK]//g')
+    comprimento=${#limpo}
+
+    local espacos=$(( (largura - comprimento) / 2 ))
+    (( espacos < 0 )) && espacos=0
+
+    printf "%*s%s\n" "$espacos" "" "$(echo -e "$texto")"
+}
+
 cabecalho() {
     clear
     echo -e "${AZUL}${NEGRITO}"
@@ -137,10 +153,23 @@ cabecalho() {
     echo -e "${RESET}"
 }
 
+
+cabecalho_centro() {
+    clear
+    centralizar "${AZUL}${NEGRITO}"
+    centralizar "╔══════════════════════════════════════════╗"
+    centralizar "║              CATÓLICA MARKET             ║"
+    centralizar "╚══════════════════════════════════════════╝"
+    centralizar "${RESET}"
+}
+
 separador() {
     echo -e "${CIANO}  ──────────────────────────────────────────${RESET}"
 }
 
+separador_centro() {
+    centralizar "${CIANO}───────────────────────────────────────────────────${RESET}"
+}
 # Chamada quando um módulo ainda não foi implementado
 modulo_indisponivel() {
     local fase="$1" responsavel="$2"
@@ -159,9 +188,9 @@ fazer_entrada() {
     local bloqueio="/tmp/.cm_bloqueio"
 
     while true; do
-        cabecalho
-        echo -e "               ${NEGRITO}ENTRAR NO SISTEMA${RESET}"
-        separador
+        cabecalho_centro
+        centralizar "${NEGRITO}ENTRAR NO SISTEMA${RESET}"
+        separador_centro
 
         # Verificar bloqueio
         if [ -f "$bloqueio" ]; then
