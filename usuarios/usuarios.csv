@@ -1,0 +1,9 @@
+ID;USERNAME;NOME_COMPLETO;PERFIL;DATA_CRIACAO;ESTADO
+U001;admin;Administrador;admin;2026-06-09;ativo
+U002;etiene;Etiene Domingos;gerente;2026-06-09;ativo
+U003;indira;Indira Cunha;atendente;2026-06-11;ativo
+U004;joyce;Joyce De Almeida;logistica;2026-06-11;inativo
+U005;logistica;Logistica Teste;logistica;2026-06-16;ativo
+U006;manuel;2M;atendente;2026-06-16;ativo
+U007;Joao;joao Atendente;atendente;2026-06-28;ativo
+U008;Joyce;Joyce de Almeida;logistica;2026-07-05;ativo
