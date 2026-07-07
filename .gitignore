@@ -15,3 +15,6 @@ rede/sincronizacao.log
 
 # Backups automáticos de CSV
 *.bak.*
+
+# Others docs
+nota.txt
