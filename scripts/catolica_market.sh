@@ -164,7 +164,7 @@ cabecalho_centro() {
 }
 
 separador() {
-    echo -e "${CIANO}  ───────────────────────────────────────────────${RESET}"
+    echo -e "${CIANO}  ─────────────────────────────────────────────${RESET}"
 }
 
 separador_centro() {
@@ -196,9 +196,9 @@ fazer_entrada() {
     local bloqueio="/tmp/.cm_bloqueio"
 
     while true; do
-        cabecalho_centro
-        centralizar "${NEGRITO}ENTRAR NO SISTEMA${RESET}"
-        separador_centro
+        cabecalho
+        echo -e "                 ${NEGRITO}ENTRAR NO SISTEMA${RESET}"
+        separador
 
         # Verificar bloqueio
         if [ -f "$bloqueio" ]; then
