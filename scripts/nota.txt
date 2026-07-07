@@ -1,0 +1,11 @@
+- Activar e desactivar usuário pelo ID, Buscar pelo nome
+- Bip ao lêr código de barra
+- Remover produtos da lista de compra
+- Gerar fatura apôs as compras, ter em atenção, edicção da lista de produtos (ver documento da Indira
+    -> fase 05 e 06
+)
+- Alterar o cabeçalho
+- Resolver problema de comuniicação entre filhais
+_______________________________________________________________________________________________________
+
+Na comunicação entre as filiais, ele já pede o ip da central e das filiais
