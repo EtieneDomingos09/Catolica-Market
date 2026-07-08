@@ -56,7 +56,7 @@ echo "CODIGO;QUANTIDADE;LOCALIZACAO" \
   sudo apt install zbar-tools qrencode
   sudo apt install wkhtmltopdf -y
 
-    # ──────────────────────────────────────────────────────────────────────────
+  # ──────────────────────────────────────────────────────────────────────────
 
 
 echo "Estrutura criada com sucesso!"
