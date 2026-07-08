@@ -16,7 +16,7 @@
 BASE="/opt/catolica_market"
 
 # Criar todas as pastas do sistema (incluindo qrcodes/ para a Fase 03)
-mkdir -p "$BASE"/{produtos/qrcodes,stock,clientes,vendas,caixas,logs,backups,rede,usuarios}
+mkdir -p "$BASE"/{produtos/qrcodes,stock,clientes,vendas,caixas,logs,backups,rede,usuarios,faturas}
 
 # ── produtos.csv ──────────────────────────────────────────────
 echo "CODIGO;NOME;CATEGORIA;PRECO;DESCONTO_CARTAO" \
@@ -51,6 +51,13 @@ echo "ID_CAIXA;OPERADOR;DATA_ABERTURA;HORA_ABERTURA;DATA_FECHO;HORA_FECHO;TOTAL_
 # não CODIGO_PRODUTO — o resto do sistema todo usa "CODIGO")
 echo "CODIGO;QUANTIDADE;LOCALIZACAO" \
   > "$BASE/stock/stock.csv"
+
+  # ── Dependências do projecto ────────────────────────────────────────────────
+  sudo apt install zbar-tools qrencode
+  sudo apt install wkhtmltopdf -y
+
+    # ──────────────────────────────────────────────────────────────────────────
+
 
 echo "Estrutura criada com sucesso!"
 ls "$BASE"/
