@@ -78,4 +78,7 @@ sudo bash /opt/catolica_market/scripts/catolica_market.sh
 
 ---
 
+sudo apt install zbar-tools qrencode
+
+
 ✅ Fase 01 — Etiene &nbsp;|&nbsp; ✅ Fase 02 — Indira &nbsp;|&nbsp; 🔄 Fases 03–11 — Em desenvolvimento

@@ -619,12 +619,14 @@ _gerar_fatura_pdf() {
     local id_cartao_cliente="$5"
     local filial_origem="$6"
     
+    # Receber os arrays como strings e reconstruí-los
     local codigos_str="$7"
     local qtds_str="$8"
     local nomes_str="$9"
     local precos_str="${10}"
     local descontos_str="${11}"
     
+    # Converter strings para arrays
     IFS='|' read -ra C_COD <<< "$codigos_str"
     IFS='|' read -ra C_QTD <<< "$qtds_str"
     IFS='|' read -ra C_NOME <<< "$nomes_str"
@@ -636,139 +638,115 @@ _gerar_fatura_pdf() {
     mkdir -p "$BASE/faturas"
     local nome_arquivo="$BASE/faturas/${num_fatura}.pdf"
     
-    # Gerar HTML diretamente sem variáveis intermediárias complexas
-    {
-        echo "<!DOCTYPE html>"
-        echo "<html>"
-        echo "<head>"
-        echo "<meta charset='UTF-8'>"
-        echo "<style>"
-        echo "body{font-family:Arial,sans-serif;margin:20px;font-size:12px}"
-        echo ".header{text-align:center;border-bottom:2px solid #000;padding-bottom:10px}"
-        echo ".titulo{font-size:20px;font-weight:bold;color:#2c3e50}"
-        echo ".subtitulo{font-size:11px;color:#7f8c8d}"
-        echo ".info{margin:10px 0}"
-        echo ".info-item{display:inline-block;margin-right:15px;font-size:12px}"
-        echo ".tabela{width:100%;border-collapse:collapse;margin:10px 0;font-size:12px}"
-        echo ".tabela th{background-color:#34495e;color:#fff;padding:5px;text-align:left}"
-        echo ".tabela td{padding:4px;border-bottom:1px solid #ddd}"
-        echo ".total{font-size:14px;font-weight:bold;text-align:right;margin-top:10px}"
-        echo ".rodape{margin-top:15px;text-align:center;font-size:10px;color:#7f8c8d;border-top:1px solid #ddd;padding-top:5px}"
-        echo ".cartao-info{background-color:#ecf0f1;padding:6px;border-radius:3px;margin:5px 0;font-size:12px}"
-        echo "</style>"
-        echo "</head>"
-        echo "<body>"
-        echo "<div class='header'>"
-        echo "<div class='titulo'>CATÓLICA MARKET</div>"
-        echo "<div class='subtitulo'>Av. Principal, nº 123 - Luanda, Angola</div>"
-        echo "<div class='subtitulo'>Tel: +244 938 708 815 | NIF: 123456789</div>"
-        echo "</div>"
-        echo "<div class='info'>"
-        echo "<span class='info-item'><strong>Fatura:</strong> $num_fatura</span>"
-        echo "<span class='info-item'><strong>Data:</strong> $data_atual</span>"
-        echo "<span class='info-item'><strong>Caixa:</strong> $id_caixa</span>"
-        echo "<span class='info-item'><strong>Operador:</strong> $OPERADOR_USERNAME</span>"
+    local conteudo_html="<!DOCTYPE html>
+<html>
+<head>
+<meta charset='UTF-8'>
+<style>
+body{font-family:Arial,sans-serif;margin:30px}
+.header{text-align:center;border-bottom:2px solid #000;padding-bottom:15px}
+.titulo{font-size:22px;font-weight:bold;color:#2c3e50}
+.subtitulo{font-size:12px;color:#7f8c8d}
+.info{margin:15px 0}
+.info-item{display:inline-block;margin-right:20px;font-size:13px}
+.tabela{width:100%;border-collapse:collapse;margin:15px 0;font-size:13px}
+.tabela th{background-color:#34495e;color:#fff;padding:8px;text-align:left}
+.tabela td{padding:6px;border-bottom:1px solid #ddd}
+.total{font-size:16px;font-weight:bold;text-align:right;margin-top:15px}
+.rodape{margin-top:20px;text-align:center;font-size:11px;color:#7f8c8d;border-top:1px solid #ddd;padding-top:8px}
+.cartao-info{background-color:#ecf0f1;padding:8px;border-radius:4px;margin:8px 0;font-size:13px}
+</style>
+</head>
+<body>
+<div class='header'>
+<div class='titulo'>CATÓLICA MARKET</div>
+<div class='subtitulo'>Av. Principal, nº 123 - Luanda, Angola</div>
+<div class='subtitulo'>Tel: +244 938 708 815 | NIF: 123456789</div>
+</div>
+<div class='info'>
+<span class='info-item'><strong>Fatura:</strong> $num_fatura</span>
+<span class='info-item'><strong>Data:</strong> $data_atual</span>
+<span class='info-item'><strong>Caixa:</strong> $id_caixa</span>
+<span class='info-item'><strong>Operador:</strong> $OPERADOR_USERNAME</span>"
+
+    if [ "$usar_cartao" -eq 1 ] && [ -n "$nome_cliente" ]; then
+        conteudo_html+="
+<span class='info-item'><strong>Cliente:</strong> $nome_cliente</span>
+<span class='info-item'><strong>Filial:</strong> $filial_origem</span>"
+    fi
+
+    conteudo_html+="
+</div>
+<table class='tabela'>
+<thead><tr><th>#</th><th>Código</th><th>Produto</th><th>Qtd</th><th>Preço Unit.</th><th>Subtotal</th></tr></thead>
+<tbody>"
+
+    local contador=1 total=0
+    local num_items=${#C_COD[@]}
+    for ((i=0; i<num_items; i++)); do
+        local sub
+        sub=$(LC_ALL=C awk -v p="${C_PRECO[i]}" -v q="${C_QTD[i]}" 'BEGIN { printf "%.2f", p * q }')
+        total=$(LC_ALL=C awk -v a="$total" -v b="$sub" 'BEGIN { printf "%.2f", a + b }')
         
-        if [ "$usar_cartao" -eq 1 ] && [ -n "$nome_cliente" ]; then
-            echo "<span class='info-item'><strong>Cliente:</strong> $nome_cliente</span>"
-            echo "<span class='info-item'><strong>Filial:</strong> $filial_origem</span>"
-        fi
-        
-        echo "</div>"
-        echo "<table class='tabela'>"
-        echo "<thead><tr><th>#</th><th>Código</th><th>Produto</th><th>Qtd</th><th>Preço Unit.</th><th>Subtotal</th></tr></thead>"
-        echo "<tbody>"
-        
-        local contador=1 total=0
-        local num_items=${#C_COD[@]}
-        for ((i=0; i<num_items; i++)); do
-            local sub
-            sub=$(LC_ALL=C awk -v p="${C_PRECO[i]}" -v q="${C_QTD[i]}" 'BEGIN { printf "%.2f", p * q }')
-            total=$(LC_ALL=C awk -v a="$total" -v b="$sub" 'BEGIN { printf "%.2f", a + b }')
-            
-            echo "<tr><td>$contador</td><td>${C_COD[i]}</td><td>${C_NOME[i]}</td><td>${C_QTD[i]}</td><td>KZ ${C_PRECO[i]}</td><td>KZ $sub</td></tr>"
-            contador=$((contador + 1))
-        done
-        
-        if [ "$usar_cartao" -eq 1 ] && [ ${#C_DESCONTO[@]} -gt 0 ]; then
-            local desconto_total
-            desconto_total=$(LC_ALL=C awk -v t="$total" -v d="${C_DESCONTO[0]}" 'BEGIN { printf "%.2f", t * d / 100 }')
-            total=$(LC_ALL=C awk -v t="$total" -v d="${C_DESCONTO[0]}" 'BEGIN { printf "%.2f", t - (t * d / 100) }')
-            echo "<tr style='background-color:#ecf0f1;'><td colspan='5' style='text-align:right;'><strong>Desconto Cartão (${C_DESCONTO[0]}%):</strong></td><td><strong>KZ $desconto_total</strong></td></tr>"
-        fi
-        
-        echo "</tbody></table>"
-        echo "<div class='total'>TOTAL: KZ $total</div>"
-        
-        if [ "$usar_cartao" -eq 1 ]; then
-            echo "<div class='cartao-info'>"
-            echo "<strong>Pagamento com Cartão</strong><br>"
-            echo "Cliente: $nome_cliente<br>"
-            echo "Cartão: $id_cartao_cliente<br>"
-            echo "Filial de Origem: $filial_origem"
-            echo "</div>"
-        fi
-        
-        echo "<div class='rodape'>"
-        echo "<p>Obrigado pela sua compra! Volte sempre à Católica Market.</p>"
-        echo "<p>📍 Av. Principal, nº 123 - Luanda, Angola | 📞 +244 938 708 815</p>"
-        echo "</div>"
-        echo "</body></html>"
-    } > "/tmp/fatura_${num_fatura}.html"
-    
+        conteudo_html+="
+<tr><td>$contador</td><td>${C_COD[i]}</td><td>${C_NOME[i]}</td><td>${C_QTD[i]}</td><td>KZ ${C_PRECO[i]}</td><td>KZ $sub</td></tr>"
+        contador=$((contador + 1))
+    done
+
+    if [ "$usar_cartao" -eq 1 ] && [ ${#C_DESCONTO[@]} -gt 0 ]; then
+        local desconto_total
+        desconto_total=$(LC_ALL=C awk -v t="$total" -v d="${C_DESCONTO[0]}" 'BEGIN { printf "%.2f", t * d / 100 }')
+        total=$(LC_ALL=C awk -v t="$total" -v d="${C_DESCONTO[0]}" 'BEGIN { printf "%.2f", t - (t * d / 100) }')
+        conteudo_html+="
+<tr style='background-color:#ecf0f1;'><td colspan='5' style='text-align:right;'><strong>Desconto Cartão (${C_DESCONTO[0]}%):</strong></td><td><strong>KZ $desconto_total</strong></td></tr>"
+    fi
+
+    conteudo_html+="
+</tbody></table>
+<div class='total'>TOTAL: KZ $total</div>"
+
+    if [ "$usar_cartao" -eq 1 ]; then
+        conteudo_html+="
+<div class='cartao-info'>
+<strong>Pagamento com Cartão</strong><br>
+Cliente: $nome_cliente<br>
+Cartão: $id_cartao_cliente<br>
+Filial de Origem: $filial_origem
+</div>"
+    fi
+
+    conteudo_html+="
+<div class='rodape'>
+<p>Obrigado pela sua compra! Volte sempre à Católica Market.</p>
+<p>📍 Av. Principal, nº 123 - Luanda, Angola | 📞 +244 938 708 815</p>
+</div>
+</body></html>"
+
     local html_arquivo="/tmp/fatura_${num_fatura}.html"
-    
-    # Tentar gerar PDF com wkhtmltopdf (mais rápido com opções otimizadas)
+    echo "$conteudo_html" > "$html_arquivo"
+
     if command -v wkhtmltopdf &>/dev/null; then
-        wkhtmltopdf --disable-smart-shrinking --dpi 96 -q "$html_arquivo" "$nome_arquivo" 2>/dev/null &
-        local pid=$!
-        
-        # Aguardar no máximo 3 segundos
-        local timeout=3
-        while [ $timeout -gt 0 ] && kill -0 $pid 2>/dev/null; do
-            sleep 0.5
-            timeout=$((timeout - 1))
-        done
-        
-        # Se ainda estiver rodando, matar o processo
-        if kill -0 $pid 2>/dev/null; then
-            kill $pid 2>/dev/null
-            wait $pid 2>/dev/null
-            echo -e "  ${AMARELO}AVISO: Tempo excedido gerando PDF.${RESET}"
-        fi
-        
-        if [ -f "$nome_arquivo" ] && [ -s "$nome_arquivo" ]; then
+        wkhtmltopdf -q "$html_arquivo" "$nome_arquivo" 2>/dev/null
+        if [ -f "$nome_arquivo" ]; then
             rm -f "$html_arquivo"
             echo -e "  ${VERDE}Fatura gerada: ${num_fatura}.pdf${RESET}"
-            return 0
+        else
+            mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
+            echo -e "  ${AMARELO}AVISO: Falha ao gerar PDF. Fatura salva como HTML.${RESET}"
         fi
-    fi
-    
-    # Fallback: usar html2pdf se disponível
-    if command -v html2pdf &>/dev/null; then
-        html2pdf -q "$html_arquivo" "$nome_arquivo" 2>/dev/null &
-        local pid=$!
-        local timeout=3
-        while [ $timeout -gt 0 ] && kill -0 $pid 2>/dev/null; do
-            sleep 0.5
-            timeout=$((timeout - 1))
-        done
-        if kill -0 $pid 2>/dev/null; then
-            kill $pid 2>/dev/null
-            wait $pid 2>/dev/null
-        fi
-        
-        if [ -f "$nome_arquivo" ] && [ -s "$nome_arquivo" ]; then
+    elif command -v html2pdf &>/dev/null; then
+        html2pdf -q "$html_arquivo" "$nome_arquivo" 2>/dev/null
+        if [ -f "$nome_arquivo" ]; then
             rm -f "$html_arquivo"
             echo -e "  ${VERDE}Fatura gerada: ${num_fatura}.pdf${RESET}"
-            return 0
+        else
+            mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
+            echo -e "  ${AMARELO}AVISO: Falha ao gerar PDF. Fatura salva como HTML.${RESET}"
         fi
+    else
+        mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
+        echo -e "  ${AMARELO}AVISO: wkhtmltopdf não encontrado. Fatura salva como HTML.${RESET}"
     fi
-    
-    # Fallback final: manter como HTML
-    mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
-    echo -e "  ${AMARELO}AVISO: Não foi possível gerar PDF. Fatura salva como HTML.${RESET}"
-    return 1
 }
 
 
