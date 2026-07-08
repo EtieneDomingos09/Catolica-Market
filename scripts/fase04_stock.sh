@@ -37,6 +37,45 @@ _stock_existe() {
 }
 
 # ============================================================
+# debitar_stock — decrementa quantidade em stock.csv
+# Usada por outros módulos (ex: fase05, checkout QR/manual)
+# para não duplicar a lógica de reescrita do ficheiro.
+#
+# Uso: debitar_stock "$codigo" "$quantidade"
+# Retorna: 0 = sucesso | 1 = produto inexistente ou stock insuficiente
+# ============================================================
+debitar_stock() {
+    local codigo="$1"
+    local quantidade="$2"
+
+    if ! _stock_existe "$codigo"; then
+        return 1
+    fi
+
+    local stock_atual novo_stock
+    stock_atual=$(obter_stock_atual "$codigo")
+
+    if ! [[ "$quantidade" =~ ^[0-9]+$ ]] || [ "$stock_atual" -lt "$quantidade" ] 2>/dev/null; then
+        return 1
+    fi
+
+    novo_stock=$(( stock_atual - quantidade ))
+
+    local tmp
+    tmp=$(mktemp)
+    while IFS=';' read -r cod qtd loc; do
+        if [ "$cod" = "$codigo" ]; then
+            echo "$cod;$novo_stock;$loc"
+        else
+            echo "$cod;$qtd;$loc"
+        fi
+    done < "$STOCK_FILE" > "$tmp"
+    mv "$tmp" "$STOCK_FILE"
+
+    return 0
+}
+
+# ============================================================
 # FUNÇÕES PRINCIPAIS
 # ============================================================
 
@@ -78,56 +117,17 @@ _ver_stock() {
     echo -e "\n  Prima Enter..."; read -r
 }
 
-_atualizar_stock() {
-    cabecalho
-    echo -e "  ${NEGRITO}STOCK | ACTUALIZAR QUANTIDADE${RESET}"
-    separador
-
-    read -rp "  Código do produto: " codigo
-    if [ -z "$codigo" ]; then
-        echo -e "  ${VERMELHO}Código obrigatório.${RESET}"; sleep 2; return
-    fi
-    if ! _stock_existe "$codigo"; then
-        echo -e "  ${VERMELHO}Produto '$codigo' não encontrado no stock.${RESET}"; sleep 2; return
-    fi
-
-    local nome stock_atual localizacao
-    nome=$(_obter_nome_produto "$codigo" 2>/dev/null || echo "$codigo")
-    stock_atual=$(obter_stock_atual "$codigo")
-    localizacao=$(grep "^${codigo};" "$STOCK_FILE" | cut -d';' -f3)
-
-    echo ""
-    echo -e "  Produto:     ${NEGRITO}${nome}${RESET}"
-    echo -e "  Stock actual: ${CIANO}${stock_atual}${RESET} unidades"
-    echo -e "  Localização: ${localizacao}"
-    echo ""
-
-    while true; do
-        read -rp "  Nova quantidade: " nova_quantidade
-        [[ "$nova_quantidade" =~ ^[0-9]+$ ]] && break
-        echo -e "  ${VERMELHO}Quantidade inválida.${RESET}"
-    done
-
-    read -rp "  Nova localização (Enter para manter '${localizacao}'): " nova_loc
-    [ -z "$nova_loc" ] && nova_loc="$localizacao"
-
-    local tmp
-    tmp=$(mktemp)
-    while IFS=';' read -r cod qtd loc; do
-        if [ "$cod" = "$codigo" ]; then
-            echo "$cod;$nova_quantidade;$nova_loc"
-        else
-            echo "$cod;$qtd;$loc"
-        fi
-    done < "$STOCK_FILE" > "$tmp"
-    mv "$tmp" "$STOCK_FILE"
-
-    log_acao "ACTUALIZAR_STOCK" "Código:$codigo Nome:$nome Anterior:$stock_atual Novo:$nova_quantidade"
-
-    echo -e "\n  ${VERDE}[OK]${RESET} Stock actualizado: ${stock_atual} → ${CIANO}${nova_quantidade}${RESET} unidades"
-    sleep 2
-}
-
+#
+# _entrada_mercadoria — registo de entrada de stock (goods received)
+#
+# Consolida o que antes eram duas funções quase idênticas
+# (_atualizar_stock + _entrada_mercadoria, ambas reescreviam
+# stock.csv da mesma forma — bug identificado pela equipa).
+# A correcção de quantidade "à vontade" foi propositadamente
+# retirada: para corrigir divergências usa-se a Reconciliação
+# (opção 4), que exige contagem física em vez de aceitar
+# qualquer número às cegas — mais seguro.
+#
 _entrada_mercadoria() {
     cabecalho
     echo -e "  ${NEGRITO}STOCK | ENTRADA DE MERCADORIA${RESET}"
@@ -138,11 +138,14 @@ _entrada_mercadoria() {
         echo -e "  ${VERMELHO}Produto '$codigo' não encontrado.${RESET}"; sleep 2; return
     fi
 
-    local nome stock_atual
+    local nome stock_atual localizacao_atual
     nome=$(_obter_nome_produto "$codigo" 2>/dev/null || echo "$codigo")
     stock_atual=$(obter_stock_atual "$codigo")
+    localizacao_atual=$(grep "^${codigo};" "$STOCK_FILE" | cut -d';' -f3)
 
-    echo -e "\n  Produto: ${NEGRITO}${nome}${RESET} | Stock actual: ${CIANO}${stock_atual}${RESET} unidades\n"
+    echo -e "\n  Produto:     ${NEGRITO}${nome}${RESET}"
+    echo -e "  Stock actual: ${CIANO}${stock_atual}${RESET} unidades"
+    echo -e "  Localização: ${localizacao_atual}\n"
 
     while true; do
         read -rp "  Quantidade a adicionar: " quantidade_entrada
@@ -150,23 +153,27 @@ _entrada_mercadoria() {
         echo -e "  ${VERMELHO}Quantidade inválida.${RESET}"
     done
 
+    read -rp "  Nova localização (Enter para manter '${localizacao_atual}'): " nova_localizacao
+    [ -z "$nova_localizacao" ] && nova_localizacao="$localizacao_atual"
+
     local novo_stock=$(( stock_atual + quantidade_entrada ))
 
     local tmp
     tmp=$(mktemp)
     while IFS=';' read -r cod qtd loc; do
         if [ "$cod" = "$codigo" ]; then
-            echo "$cod;$novo_stock;$loc"
+            echo "$cod;$novo_stock;$nova_localizacao"
         else
             echo "$cod;$qtd;$loc"
         fi
     done < "$STOCK_FILE" > "$tmp"
     mv "$tmp" "$STOCK_FILE"
 
-    log_acao "ENTRADA_MERCADORIA" "Código:$codigo Nome:$nome Entrada:$quantidade_entrada Total:$novo_stock"
+    log_acao "MERCADORIA_ENTRADA" "Código:$codigo Nome:$nome Entrada:$quantidade_entrada Total:$novo_stock Localização:$nova_localizacao"
 
     echo -e "\n  ${VERDE}[OK]${RESET} Entrada registada!"
     echo -e "  ${stock_atual} + ${quantidade_entrada} = ${CIANO}${novo_stock}${RESET} unidades"
+    [ "$nova_localizacao" != "$localizacao_atual" ] && echo -e "  Localização actualizada: ${localizacao_atual} → ${CIANO}${nova_localizacao}${RESET}"
     sleep 2
 }
 
@@ -251,20 +258,18 @@ menu_stock() {
         echo -e "  ${NEGRITO}CONTROLO DE STOCK${RESET}  |  ${CIANO}${OPERADOR_NOME}${RESET}"
         separador
         echo "  1) Ver stock actual"
-        echo "  2) Actualizar quantidade"
-        echo "  3) Registar entrada de mercadoria"
-        echo "  4) Alertas de stock mínimo"
-        echo "  5) Reconciliação físico ↔ sistema"
+        echo "  2) Registar entrada de mercadoria"
+        echo "  3) Alertas de stock mínimo"
+        echo "  4) Reconciliação físico ↔ sistema"
         separador
         echo "  0) Voltar"
         separador
         read -rp "  Opção: " op
         case "$op" in
             1) _ver_stock ;;
-            2) _atualizar_stock ;;
-            3) _entrada_mercadoria ;;
-            4) _alertas_stock ;;
-            5) _reconciliacao_stock ;;
+            2) _entrada_mercadoria ;;
+            3) _alertas_stock ;;
+            4) _reconciliacao_stock ;;
             0) return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac

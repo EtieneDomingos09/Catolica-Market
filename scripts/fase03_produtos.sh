@@ -49,6 +49,33 @@ _obter_nome_produto() {
 }
 
 # ============================================================
+# QR CODE — geração ligada ao código do produto
+# ============================================================
+_gerar_qrcode_produto() {
+    local codigo="$1"
+    local qr_dir="$BASE/produtos/qrcodes"
+
+    if ! command -v qrencode &>/dev/null; then
+        echo -e "  ${AMARELO}[AVISO] 'qrencode' não instalado — QR code não gerado.${RESET}"
+        echo -e "  ${AMARELO}Instale com: sudo apt install qrencode${RESET}"
+        return 1
+    fi
+
+    if ! mkdir -p "$qr_dir" 2>/dev/null; then
+        echo -e "  ${VERMELHO}[ERRO] Sem permissão para criar '${qr_dir}'.${RESET}"
+        return 1
+    fi
+
+    if ! qrencode -o "$qr_dir/${codigo}.png" "$codigo" 2>/tmp/qrencode_erro.log; then
+        echo -e "  ${VERMELHO}[ERRO] Falha ao gerar QR code para '${codigo}'.${RESET}"
+        echo -e "  ${AMARELO}Detalhe: $(cat /tmp/qrencode_erro.log 2>/dev/null)${RESET}"
+        return 1
+    fi
+
+    return 0
+}
+
+# ============================================================
 # FUNÇÕES PRINCIPAIS
 # ============================================================
 
@@ -92,9 +119,15 @@ _cadastrar_produto() {
 
     log_acao "CRIAR_PRODUTO" "Código:$codigo Nome:$nome_produto Cat:$categoria Preço:$preco"
 
+    local qr_gerado=1
+    _gerar_qrcode_produto "$codigo" || qr_gerado=0
+
     separador
     echo -e "  ${VERDE}[OK]${RESET} Produto criado!"
     echo -e "  Código: ${CIANO}${codigo}${RESET} | Categoria: ${CIANO}${categoria}${RESET}"
+    if [ "$qr_gerado" -eq 1 ]; then
+        echo -e "  QR Code: ${CIANO}${BASE}/produtos/qrcodes/${codigo}.png${RESET}"
+    fi
     echo -e "\n  Prima Enter..."; read -r
 }
 
@@ -206,8 +239,32 @@ _remover_produto() {
         grep -v "^${codigo};" "$stock_file" > "$tmp" && mv "$tmp" "$stock_file"
     fi
 
+    # Remover o QR code associado, se existir
+    rm -f "$BASE/produtos/qrcodes/${codigo}.png"
+
     log_acao "REMOVER_PRODUTO" "Código:$codigo Nome:$nome"
     echo -e "\n  ${VERDE}[OK]${RESET} Produto '${nome}' removido."
+    sleep 2
+}
+
+_reimprimir_qrcode() {
+    cabecalho
+    echo -e "  ${NEGRITO}PRODUTOS | (RE)GERAR QR CODE${RESET}"
+    separador
+
+    read -rp "  Código do produto: " codigo
+    if ! produto_existe "$codigo"; then
+        echo -e "  ${VERMELHO}Produto '$codigo' não encontrado.${RESET}"; sleep 2; return
+    fi
+
+    local nome
+    nome=$(_obter_nome_produto "$codigo")
+
+    if _gerar_qrcode_produto "$codigo"; then
+        log_acao "REGERAR_QRCODE" "Código:$codigo Nome:$nome"
+        echo -e "\n  ${VERDE}[OK]${RESET} QR Code gerado para '${nome}'."
+        echo -e "  Ficheiro: ${CIANO}${BASE}/produtos/qrcodes/${codigo}.png${RESET}"
+    fi
     sleep 2
 }
 
@@ -223,6 +280,7 @@ menu_produtos() {
         echo "  2) Listar produtos"
         echo "  3) Consultar produto"
         echo "  4) Remover produto"
+        echo "  5) (Re)gerar QR code"
         separador
         echo "  0) Voltar"
         separador
@@ -232,6 +290,7 @@ menu_produtos() {
             2) _listar_produtos ;;
             3) _consultar_produto ;;
             4) _remover_produto ;;
+            5) _reimprimir_qrcode ;;
             0) return ;;
             *) echo -e "  ${VERMELHO}Opção inválida.${RESET}"; sleep 1 ;;
         esac

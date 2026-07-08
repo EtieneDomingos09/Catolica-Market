@@ -69,4 +69,16 @@ sudo bash /opt/catolica_market/scripts/catolica_market.sh
 
 ---
 
+
+## Geração de faturas pdf
+
+1. As faturas são guardadas em uyma pasta com nome de faturas.
+2. Ao se criar uma fatura, o sistema verifica se há uma pasta chamda fatura, senão haver ela cria
+3. use "sudo apt install wkhtmltopdf -y" para permitir geração de pdf
+
+---
+
+sudo apt install zbar-tools qrencode
+
+
 ✅ Fase 01 — Etiene &nbsp;|&nbsp; ✅ Fase 02 — Indira &nbsp;|&nbsp; 🔄 Fases 03–11 — Em desenvolvimento

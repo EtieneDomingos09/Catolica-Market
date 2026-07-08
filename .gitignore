@@ -1,3 +1,20 @@
-# IDEs
-.idea/
-.vscode/
+# Dados sensíveis
+.senhas_seguras/
+.backup_data.img
+
+# Backups
+backups/*.tar.gz
+
+# Logs
+logs/*.log
+logs/*.csv
+
+# Arquivos de runtime/rede
+rede/rsyncd.pid
+rede/sincronizacao.log
+
+# Backups automáticos de CSV
+*.bak.*
+
+# Others docs
+nota.txt
