@@ -207,7 +207,6 @@ _registar_venda() {
     echo -e "  ${NEGRITO}CAIXAS | REGISTAR VENDA${RESET}"
     separador
 
-  # Verificar caixa aberta
     local id_caixa
     id_caixa=$(_id_caixa_aberta)
     if [ -z "$id_caixa" ]; then
@@ -215,16 +214,13 @@ _registar_venda() {
         echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
     fi
 
-  # Verificar se fase03 está disponível
     if [ ! -f "$BASE/produtos/produtos.csv" ]; then
         echo -e "  ${VERMELHO}Catálogo de produtos não disponível.${RESET}"
         echo -e "\n  Prima Enter..."; read -r < /dev/tty; return
     fi
 
-  # ── Carrinho (arrays paralelos) ──────────────────────────
     local -a C_COD=() C_QTD=() C_NOME=() C_PRECO=() C_DESCONTO=()
 
-  # ── Tentar iniciar o leitor de QR Code ───────────────────
     local qr_disponivel=0 qr_pipe="" zbar_pid=""
     if command -v zbarcam &>/dev/null; then
         qr_pipe=$(mktemp -u /tmp/qr_pipe.XXXXXX)
@@ -237,7 +233,6 @@ _registar_venda() {
         fi
     fi
 
-  # Limpeza garantida ao sair desta função (mesmo com Ctrl+C dentro dela)
     trap '
         [ -n "$zbar_pid" ] && kill "$zbar_pid" 2>/dev/null
         [ "$qr_disponivel" -eq 1 ] && exec 3<&- 2>/dev/null
@@ -270,14 +265,12 @@ _registar_venda() {
         if [ "$qr_disponivel" -eq 1 ]; then
             echo -e "  Aponte o QR do produto para a câmara, ${NEGRITO}ou${RESET} digite o código e prima Enter."
         else
-            echo -e "  ${AMARELO}[zbarcam indisponível — modo manual]${RESET} Digite o código do produto."
+            echo -e "  ${AMARELO}[zbarcam indisponível — modo manual]${RESET}\n  Digite o código do produto (${NEGRITO}FIM${RESET} para fechar a compra. (Ctrl+C cancela)):"
         fi
-        echo -e "  Digite ${NEGRITO}FINALIZAR${RESET} para fechar a compra. (Ctrl+C cancela)"
     }
 
     _mostrar_carrinho_venda
 
-  # ── Loop principal: câmara + teclado, sem um bloquear o outro ──
     while true; do
         local codigo="" origem=""
 
@@ -295,11 +288,10 @@ _registar_venda() {
 
         [ -z "$codigo" ] && continue
 
-        if [ "${codigo^^}" == "FINALIZAR" ]; then
+        if [ "${codigo^^}" == "FIM" ]; then
             break
         fi
 
-      # Debounce — só se aplica a leituras da câmara
         if [ "$origem" == "camera" ]; then
             local agora=$(date +%s)
             if [ "$codigo" == "$ultimo_codigo_cam" ] \
@@ -310,7 +302,6 @@ _registar_venda() {
             ultimo_ts_cam="$agora"
         fi
 
-      # Procurar produto no catálogo
         local linha_produto
         linha_produto=$(grep "^${codigo};" "$BASE/produtos/produtos.csv" 2>/dev/null)
         if [ -z "$linha_produto" ]; then
@@ -325,7 +316,6 @@ _registar_venda() {
         preco=$(echo "$linha_produto"           | cut -d';' -f4)
         desconto_cartao=$(echo "$linha_produto" | cut -d';' -f5)
 
-      # Quantidade já reservada deste produto no carrinho
         local ja_no_carrinho=0 i
         for i in "${!C_COD[@]}"; do
             [ "${C_COD[i]}" == "$codigo" ] && ja_no_carrinho=$(( ja_no_carrinho + C_QTD[i] ))
@@ -357,7 +347,6 @@ _registar_venda() {
         _mostrar_carrinho_venda
     done
 
-  # Parar a câmara antes do pagamento (já não é preciso)
     if [ "$qr_disponivel" -eq 1 ]; then
         kill "$zbar_pid" 2>/dev/null
         exec 3<&-
@@ -371,7 +360,135 @@ _registar_venda() {
         return
     fi
 
-  # ── Resumo & pagamento ────────────────────────────────────
+    while true; do
+        _mostrar_carrinho_venda
+        echo -e "  ${NEGRITO}Deseja modificar o carrinho?${RESET}"
+        echo    "  1) Adicionar produto"
+        echo    "  2) Remover produto"
+        echo    "  3) Alterar quantidade"
+        echo    "  4) Confirmar e finalizar"
+        echo -n "  Opção: "
+        read -r opcao < /dev/tty
+
+        case $opcao in
+            1)
+                echo -n "  Código do produto: "
+                read -r cod_add < /dev/tty
+                if [ -z "$cod_add" ]; then
+                    echo -e "  ${VERMELHO}Código inválido.${RESET}"
+                    sleep 1
+                    continue
+                fi
+                
+                linha_produto=$(grep "^${cod_add};" "$BASE/produtos/produtos.csv" 2>/dev/null)
+                if [ -z "$linha_produto" ]; then
+                    echo -e "  ${VERMELHO}Produto não encontrado.${RESET}"
+                    sleep 1
+                    continue
+                fi
+                
+                nome=$(echo "$linha_produto" | cut -d';' -f2)
+                preco=$(echo "$linha_produto" | cut -d';' -f4)
+                desconto_cartao=$(echo "$linha_produto" | cut -d';' -f5)
+                
+                ja_no_carrinho=0
+                for i in "${!C_COD[@]}"; do
+                    [ "${C_COD[i]}" == "$cod_add" ] && ja_no_carrinho=$(( ja_no_carrinho + C_QTD[i] ))
+                done
+                
+                stock_atual=$(obter_stock_atual "$cod_add")
+                while true; do
+                    echo -n "  Quantidade: "
+                    read -r qtd_add < /dev/tty
+                    [[ "$qtd_add" =~ ^[0-9]+$ ]] && [ "$qtd_add" -gt 0 ] \
+                        && [ $(( ja_no_carrinho + qtd_add )) -le "$stock_atual" ] && break
+                    echo -e "  ${VERMELHO}Quantidade inválida (disponível: $(( stock_atual - ja_no_carrinho ))).${RESET}"
+                done
+                
+                C_COD+=("$cod_add"); C_QTD+=("$qtd_add"); C_NOME+=("$nome")
+                C_PRECO+=("$preco"); C_DESCONTO+=("$desconto_cartao")
+                ;;
+                
+            2)
+                if [ ${#C_COD[@]} -eq 0 ]; then
+                    echo -e "  ${AMARELO}Carrinho vazio.${RESET}"
+                    sleep 1
+                    continue
+                fi
+                echo -n "  Código do produto a remover: "
+                read -r cod_rem < /dev/tty
+                local encontrado=-1
+                for i in "${!C_COD[@]}"; do
+                    if [ "${C_COD[i]}" == "$cod_rem" ]; then
+                        encontrado=$i
+                        break
+                    fi
+                done
+                if [ $encontrado -eq -1 ]; then
+                    echo -e "  ${VERMELHO}Produto não encontrado no carrinho.${RESET}"
+                    sleep 1
+                    continue
+                fi
+                unset 'C_COD[$encontrado]' 'C_QTD[$encontrado]' 'C_NOME[$encontrado]' \
+                    'C_PRECO[$encontrado]' 'C_DESCONTO[$encontrado]'
+                C_COD=(${C_COD[@]}); C_QTD=(${C_QTD[@]}); C_NOME=(${C_NOME[@]})
+                C_PRECO=(${C_PRECO[@]}); C_DESCONTO=(${C_DESCONTO[@]})
+                echo -e "  ${VERDE}Produto removido.${RESET}"
+                sleep 1
+                ;;
+                
+            3)
+                if [ ${#C_COD[@]} -eq 0 ]; then
+                    echo -e "  ${AMARELO}Carrinho vazio.${RESET}"
+                    sleep 1
+                    continue
+                fi
+                echo -n "  Código do produto: "
+                read -r cod_alt < /dev/tty
+                local encontrado=-1
+                for i in "${!C_COD[@]}"; do
+                    if [ "${C_COD[i]}" == "$cod_alt" ]; then
+                        encontrado=$i
+                        break
+                    fi
+                done
+                if [ $encontrado -eq -1 ]; then
+                    echo -e "  ${VERMELHO}Produto não encontrado no carrinho.${RESET}"
+                    sleep 1
+                    continue
+                fi
+                
+                ja_no_carrinho=0
+                for i in "${!C_COD[@]}"; do
+                    if [ "${C_COD[i]}" == "$cod_alt" ] && [ $i -ne $encontrado ]; then
+                        ja_no_carrinho=$(( ja_no_carrinho + C_QTD[i] ))
+                    fi
+                done
+                
+                stock_atual=$(obter_stock_atual "$cod_alt")
+                while true; do
+                    echo -n "  Nova quantidade: "
+                    read -r qtd_alt < /dev/tty
+                    [[ "$qtd_alt" =~ ^[0-9]+$ ]] && [ "$qtd_alt" -gt 0 ] \
+                        && [ $(( ja_no_carrinho + qtd_alt )) -le "$stock_atual" ] && break
+                    echo -e "  ${VERMELHO}Quantidade inválida (disponível: $(( stock_atual - ja_no_carrinho ))).${RESET}"
+                done
+                C_QTD[$encontrado]=$qtd_alt
+                echo -e "  ${VERDE}Quantidade atualizada.${RESET}"
+                sleep 1
+                ;;
+                
+            4)
+                break
+                ;;
+                
+            *)
+                echo -e "  ${VERMELHO}Opção inválida.${RESET}"
+                sleep 1
+                ;;
+        esac
+    done
+
     cabecalho
     echo -e "  ${NEGRITO}RESUMO DA COMPRA${RESET}"
     separador
@@ -388,16 +505,39 @@ _registar_venda() {
     separador
 
     local usar_cartao=0 id_cartao_cliente=""
-    read -rp "  Cliente usa cartão? (s/N): " usa_cartao < /dev/tty
-    if [[ "$usa_cartao" =~ ^[sS]$ ]]; then
-        usar_cartao=1
+    local nome_cliente="" filial_origem=""
+    
+    while true; do
+        read -rp "  Cliente tem cartão? (s/N): " usa_cartao < /dev/tty
+        if [[ ! "$usa_cartao" =~ ^[sS]$ ]]; then
+            usar_cartao=0
+            break
+        fi
+        
         read -rp "  ID do cartão: " id_cartao_cliente < /dev/tty
         if [ -z "$id_cartao_cliente" ]; then
-            echo -e "  ${VERMELHO}ID do cartão obrigatório. Venda cancelada.${RESET}"
-            sleep 2
-            return
+            echo -e "  ${VERMELHO}ID do cartão obrigatório.${RESET}"
+            continue
         fi
-    fi
+        
+        local linha_cliente
+        linha_cliente=$(grep "^${id_cartao_cliente};" "$BASE/clientes/clientes.csv" 2>/dev/null)
+        if [ -z "$linha_cliente" ]; then
+            echo -e "  ${VERMELHO}Cartão inválido!${RESET}"
+            echo -e "  ${AMARELO}Por favor, verifique o ID do cartão.${RESET}"
+            sleep 1
+            continue
+        fi
+        
+        nome_cliente=$(echo "$linha_cliente" | cut -d';' -f3)
+        filial_origem=$(echo "$linha_cliente" | cut -d';' -f6)
+        usar_cartao=1
+        
+        echo -e "  ${VERDE}Cliente: ${NEGRITO}$nome_cliente${RESET}"
+        echo -e "  ${VERDE}Filial de origem: ${NEGRITO}$filial_origem${RESET}"
+        sleep 1
+        break
+    done
 
     read -rp "  Confirmar venda? (s/N): " conf < /dev/tty
     if [[ ! "$conf" =~ ^[sS]$ ]]; then
@@ -406,8 +546,10 @@ _registar_venda() {
         return
     fi
 
-  # ── Gravar cada item (1 linha em vendas.csv por produto) ──
     local total_geral=0 falhou=0
+    local -a IDS_VENDA=()
+    local NUMERO_FATURA=""
+    
     for i in "${!C_COD[@]}"; do
         local codigo="${C_COD[i]}" qtd="${C_QTD[i]}" nome="${C_NOME[i]}"
         local preco="${C_PRECO[i]}" desconto_cartao="${C_DESCONTO[i]}"
@@ -425,12 +567,13 @@ _registar_venda() {
             fi
             total_item="$CARTAO_VENDA_TOTAL"
             id_cliente_final="$CARTAO_VENDA_ID"
-            nome_cliente_final="$CARTAO_VENDA_NOME"
+            nome_cliente_final="$nome_cliente"
             desconto_aplicado="$desconto_cartao"
         fi
 
         local id_venda data hora
         id_venda=$(_proximo_id_venda)
+        [ -z "$NUMERO_FATURA" ] && NUMERO_FATURA="FAT-$(date '+%Y%m%d')-${id_venda}"
         data=$(date '+%Y-%m-%d')
         hora=$(date '+%H:%M:%S')
 
@@ -443,9 +586,12 @@ _registar_venda() {
             echo -e "  ${AMARELO}AVISO: falha ao debitar stock de '${nome}' (verificar manualmente).${RESET}"
         fi
 
+        _atualizar_total_caixa "$id_caixa" "$total_item"
+
         log_acao "VENDA" "ID:$id_venda Caixa:$id_caixa Cod:$codigo Produto:$nome Qtd:$qtd Total:$total_item"
 
         total_geral=$(LC_ALL=C awk -v a="$total_geral" -v b="$total_item" 'BEGIN { printf "%.2f", a + b }')
+        IDS_VENDA+=("$id_venda")
     done
 
     separador
@@ -453,8 +599,132 @@ _registar_venda() {
         echo -e "  ${AMARELO}Venda interrompida a meio. Itens já gravados: acima.${RESET}"
     else
         echo -e "  ${VERDE}[OK]${RESET} Venda finalizada! Total: ${NEGRITO}KZ ${total_geral}${RESET}"
+        _gerar_fatura_pdf "$NUMERO_FATURA" "$total_geral" "$usar_cartao" "$nome_cliente" "$id_cartao_cliente" "$filial_origem"
     fi
     sleep 3
+}
+
+_gerar_fatura_pdf() {
+    local num_fatura="$1"
+    local total_geral="$2"
+    local usar_cartao="$3"
+    local nome_cliente="$4"
+    local id_cartao_cliente="$5"
+    local filial_origem="$6"
+    
+    local data_atual=$(date '+%Y-%m-%d %H:%M:%S')
+    
+    mkdir -p "$BASE/faturas"
+    local nome_arquivo="$BASE/faturas/${num_fatura}.pdf"
+    
+    local conteudo_html="<!DOCTYPE html>
+<html>
+<head>
+<meta charset='UTF-8'>
+<style>
+body{font-family:Arial,sans-serif;margin:30px}
+.header{text-align:center;border-bottom:2px solid #000;padding-bottom:15px}
+.titulo{font-size:22px;font-weight:bold;color:#2c3e50}
+.subtitulo{font-size:12px;color:#7f8c8d}
+.info{margin:15px 0}
+.info-item{display:inline-block;margin-right:20px;font-size:13px}
+.tabela{width:100%;border-collapse:collapse;margin:15px 0;font-size:13px}
+.tabela th{background-color:#34495e;color:#fff;padding:8px;text-align:left}
+.tabela td{padding:6px;border-bottom:1px solid #ddd}
+.total{font-size:16px;font-weight:bold;text-align:right;margin-top:15px}
+.rodape{margin-top:20px;text-align:center;font-size:11px;color:#7f8c8d;border-top:1px solid #ddd;padding-top:8px}
+.cartao-info{background-color:#ecf0f1;padding:8px;border-radius:4px;margin:8px 0;font-size:13px}
+</style>
+</head>
+<body>
+<div class='header'>
+<div class='titulo'>CATÓLICA MARKET</div>
+<div class='subtitulo'>Av. Principal, nº 123 - Luanda, Angola</div>
+<div class='subtitulo'>Tel: +244 938 708 815 | NIF: 123456789</div>
+</div>
+<div class='info'>
+<span class='info-item'><strong>Fatura:</strong> $num_fatura</span>
+<span class='info-item'><strong>Data:</strong> $data_atual</span>
+<span class='info-item'><strong>Caixa:</strong> $id_caixa</span>
+<span class='info-item'><strong>Operador:</strong> $OPERADOR_USERNAME</span>"
+
+    if [ "$usar_cartao" -eq 1 ] && [ -n "$nome_cliente" ]; then
+        conteudo_html+="
+<span class='info-item'><strong>Cliente:</strong> $nome_cliente</span>
+<span class='info-item'><strong>Filial:</strong> $filial_origem</span>"
+    fi
+
+    conteudo_html+="
+</div>
+<table class='tabela'>
+<thead><tr><th>#</th><th>Código</th><th>Produto</th><th>Qtd</th><th>Preço Unit.</th><th>Subtotal</th></tr></thead>
+<tbody>"
+
+    local contador=1 total=0
+    for i in "${!C_COD[@]}"; do
+        local sub
+        sub=$(LC_ALL=C awk -v p="${C_PRECO[i]}" -v q="${C_QTD[i]}" 'BEGIN { printf "%.2f", p * q }')
+        total=$(LC_ALL=C awk -v a="$total" -v b="$sub" 'BEGIN { printf "%.2f", a + b }')
+        
+        conteudo_html+="
+<tr><td>$contador</td><td>${C_COD[i]}</td><td>${C_NOME[i]}</td><td>${C_QTD[i]}</td><td>KZ ${C_PRECO[i]}</td><td>KZ $sub</td></tr>"
+        contador=$((contador + 1))
+    done
+
+    if [ "$usar_cartao" -eq 1 ]; then
+        local desconto_total
+        desconto_total=$(LC_ALL=C awk -v t="$total" -v d="$desconto_cartao" 'BEGIN { printf "%.2f", t * d / 100 }')
+        total=$(LC_ALL=C awk -v t="$total" -v d="$desconto_cartao" 'BEGIN { printf "%.2f", t - (t * d / 100) }')
+        conteudo_html+="
+<tr style='background-color:#ecf0f1;'><td colspan='5' style='text-align:right;'><strong>Desconto Cartão ($desconto_cartao%):</strong></td><td><strong>KZ $desconto_total</strong></td></tr>"
+    fi
+
+    conteudo_html+="
+</tbody></table>
+<div class='total'>TOTAL: KZ $total</div>"
+
+    if [ "$usar_cartao" -eq 1 ]; then
+        conteudo_html+="
+<div class='cartao-info'>
+<strong>Pagamento com Cartão</strong><br>
+Cliente: $nome_cliente<br>
+Cartão: $id_cartao_cliente<br>
+Filial de Origem: $filial_origem
+</div>"
+    fi
+
+    conteudo_html+="
+<div class='rodape'>
+<p>Obrigado pela sua compra! Volte sempre à Católica Market.</p>
+<p>📍 Av. Principal, nº 123 - Luanda, Angola | 📞 +244 938 708 815</p>
+</div>
+</body></html>"
+
+    local html_arquivo="/tmp/fatura_${num_fatura}.html"
+    echo "$conteudo_html" > "$html_arquivo"
+
+    if command -v wkhtmltopdf &>/dev/null; then
+        wkhtmltopdf -q "$html_arquivo" "$nome_arquivo" 2>/dev/null
+        if [ -f "$nome_arquivo" ]; then
+            rm -f "$html_arquivo"
+            echo -e "  ${VERDE}Fatura gerada: ${num_fatura}.pdf${RESET}"
+        else
+            mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
+            echo -e "  ${AMARELO}AVISO: Falha ao gerar PDF. Fatura salva como HTML.${RESET}"
+        fi
+    elif command -v html2pdf &>/dev/null; then
+        html2pdf -q "$html_arquivo" "$nome_arquivo" 2>/dev/null
+        if [ -f "$nome_arquivo" ]; then
+            rm -f "$html_arquivo"
+            echo -e "  ${VERDE}Fatura gerada: ${num_fatura}.pdf${RESET}"
+        else
+            mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
+            echo -e "  ${AMARELO}AVISO: Falha ao gerar PDF. Fatura salva como HTML.${RESET}"
+        fi
+    else
+        mv "$html_arquivo" "${nome_arquivo%.pdf}.html"
+        echo -e "  ${AMARELO}AVISO: wkhtmltopdf não encontrado. Fatura salva como HTML.${RESET}"
+    fi
 }
 
 
@@ -605,6 +875,35 @@ _listar_clientes() {
     read -r < /dev/tty
 }
 
+_atualizar_total_caixa() {
+    local id_caixa="$1"
+    local valor_venda="$2"
+    
+    # Calcular o novo total
+    local linha_caixa
+    linha_caixa=$(grep "^${id_caixa};" "$CAIXAS_FILE" 2>/dev/null)
+    if [ -z "$linha_caixa" ]; then
+        return 1
+    fi
+    
+    local total_atual
+    total_atual=$(echo "$linha_caixa" | cut -d';' -f7)
+    local novo_total
+    novo_total=$(LC_ALL=C awk -v a="$total_atual" -v b="$valor_venda" 'BEGIN { printf "%.2f", a + b }')
+    
+    # Atualizar o arquivo
+    local temp_file=$(mktemp)
+    while IFS=';' read -r id operador data_ab hora_ab data_fe hora_fe total estado; do
+        if [ "$id" = "$id_caixa" ]; then
+            echo "$id;$operador;$data_ab;$hora_ab;$data_fe;$hora_fe;$novo_total;$estado" >> "$temp_file"
+        else
+            echo "$id;$operador;$data_ab;$hora_ab;$data_fe;$hora_fe;$total;$estado" >> "$temp_file"
+        fi
+    done < "$CAIXAS_FILE"
+    
+    mv "$temp_file" "$CAIXAS_FILE"
+    return 0
+}
 
 _historico_caixa() {
     cabecalho
@@ -625,49 +924,64 @@ _historico_caixa() {
         echo -e "  ${VERMELHO}Caixa '$id_pesquisa' não encontrada.${RESET}"; sleep 2; return
     fi
 
-    local operador data_ab hora_ab data_fe hora_fe total estado
+    local operador data_ab hora_ab data_fe hora_fe total_guardado estado
     operador=$(echo "$linha_caixa" | cut -d';' -f2)
     data_ab=$(echo "$linha_caixa"  | cut -d';' -f3)
     hora_ab=$(echo "$linha_caixa"  | cut -d';' -f4)
     data_fe=$(echo "$linha_caixa"  | cut -d';' -f5)
     hora_fe=$(echo "$linha_caixa"  | cut -d';' -f6)
-    total=$(echo "$linha_caixa"    | cut -d';' -f7)
+    total_guardado=$(echo "$linha_caixa"    | cut -d';' -f7)
     estado=$(echo "$linha_caixa"   | cut -d';' -f8)
+
+    # Calcular o total real das vendas
+    local total_real=0
+    while IFS=';' read -r id_venda id_c operador_venda data_venda hora_venda cod produto qtd preco desc total_venda id_cliente nome_cliente; do
+        if [ "$id_c" = "$id_pesquisa" ]; then
+            total_real=$(LC_ALL=C awk -v a="$total_real" -v b="$total_venda" 'BEGIN { printf "%.2f", a + b }')
+        fi
+    done < <(tail -n +2 "$VENDAS_FILE" 2>/dev/null)
+
+    # Se não houver vendas, usar o valor guardado
+    [ -z "$total_real" ] && total_real="$total_guardado"
 
     echo ""
     echo -e "  Caixa:     ${CIANO}${id_pesquisa}${RESET}  |  Estado: ${NEGRITO}${estado}${RESET}"
     echo -e "  Operador:  ${operador}"
     echo -e "  Abertura:  ${data_ab} ${hora_ab}"
     [ -n "$data_fe" ] && echo -e "  Fecho:     ${data_fe} ${hora_fe}"
-    echo -e "  Total:     ${VERDE}KZ ${total}${RESET}"
+    echo -e "  Total:     ${VERDE}KZ ${total_real}${RESET}"
     separador
     echo -e "  ${NEGRITO}Vendas registadas:${RESET}\n"
 
     local count=0
-	printf "  %-6s %-8s %-6s %-20s %-6s %-10s %-15s %-8s %-10s\n" \
-	"CAIXA" "HORA" "COD" "PRODUTO" "QTD" "OPERADOR" "CLIENTE" "DESC" "TOTAL"
+    printf "  %-6s %-8s %-6s %-20s %-6s %-10s %-15s %-8s %-10s\n" \
+        "CAIXA" "HORA" "COD" "PRODUTO" "QTD" "OPERADOR" "CLIENTE" "DESC" "TOTAL"
     separador
 
-while IFS=';' read -r id_venda id_c operador data hora cod produto qtd preco desc total id_cliente nome_cliente; do
-    if [ "$id_c" = "$id_pesquisa" ]; then
-        printf "  %-6s %-8s %-6s %-20s %-6s %-10s %-15s %-8s %-10s\n" \
-        "$id_c" \
-        "$hora" \
-        "$cod" \
-        "${produto:0:20}" \
-        "$qtd" \
-        "$operador" \
-        "${nome_cliente:--}" \
-        "${desc}%" \
-        "KZ $total"
+    while IFS=';' read -r id_venda id_c operador_venda data_venda hora_venda cod produto qtd preco desc total_venda id_cliente nome_cliente; do
+        if [ "$id_c" = "$id_pesquisa" ]; then
+            local nome_exibicao="${nome_cliente:--}"
+            [ "$nome_exibicao" = "-" ] && nome_exibicao="-"
+            
+            printf "  %-6s %-8s %-6s %-20s %-6s %-10s %-15s %-8s %-10s\n" \
+                "$id_c" \
+                "$hora_venda" \
+                "$cod" \
+                "${produto:0:20}" \
+                "$qtd" \
+                "$operador_venda" \
+                "$nome_exibicao" \
+                "${desc}%" \
+                "KZ $total_venda"
 
-        count=$(( count + 1 ))
-    fi
-done < <(tail -n +2 "$VENDAS_FILE" 2>/dev/null)
+            count=$(( count + 1 ))
+        fi
+    done < <(tail -n +2 "$VENDAS_FILE" 2>/dev/null)
 
     [ "$count" -eq 0 ] && echo -e "  ${AMARELO}Nenhuma venda registada nesta caixa.${RESET}"
     separador
     echo -e "  Total de transacções: ${CIANO}${count}${RESET}"
+    echo -e "  Total em vendas:      ${VERDE}KZ ${total_real}${RESET}"
     echo -e "\n  Prima Enter..."; read -r < /dev/tty
 }
 

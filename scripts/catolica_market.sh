@@ -279,7 +279,7 @@ fazer_entrada() {
             # Mensagem genérica — não revela se o utilizador existe ou se foi a password
             tentativas=$(( tentativas + 1 ))
             local restantes=$(( MAX_TENTATIVAS - tentativas ))
-            echo -e "  ${VERMELHO}[ERRO]${RESET} Utilizador ou password incorrectos."
+            echo -e "  ${VERMELHO}[ERRO]${RESET} Utilizador ou senha incorrectas."
             [ "$restantes" -gt 0 ] && \
                 echo -e "  Tentativas restantes: ${AMARELO}${restantes}${RESET}"
             log_acao "ENTRADA_FALHOU" "Credenciais inválidas para '$username'"
